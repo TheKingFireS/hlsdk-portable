@@ -612,6 +612,51 @@ class PS4:
 	def ldflags(self):
 		return []
 
+class LegacyiOS:
+	ctx = None
+
+	def __init__(self, ctx, sdk, ld, libcxx):
+		self.ctx = ctx
+		self.sdk = os.path.abspath(sdk)
+		self.ld = os.path.abspath(ld)
+		self.libcxx = os.path.abspath(libcxx)
+
+	# cctools-port is only needed for its ld64 linker — ld64.lld never
+	# supported armv7. Everything else uses the matching llvm-* tools.
+	def cc(self):
+		return 'clang --target=armv7-apple-ios6.1 -isysroot %s' % self.sdk
+	def cxx(self):
+		return 'clang++ --target=armv7-apple-ios6.1 -isysroot %s' % self.sdk
+	def ar(self):     return os.getenv('AR', 'llvm-ar')
+	def ranlib(self): return os.getenv('RANLIB', 'llvm-ranlib')
+	def strip(self):  return os.getenv('STRIP', 'llvm-strip')
+
+	def cflags(self, cxx=False):
+		cflags = [
+			'--target=armv7-apple-ios6.1',
+			'-isysroot', self.sdk,
+			'-miphoneos-version-min=6.1',
+			'-mfpu=neon',
+			'-DXASH_LEGACYIOS',
+			'-include', os.path.join(self.ctx.srcnode.abspath(), 'external', 'legacyioscompat', 'legacyioscompat.h'),
+		]
+		if cxx:
+			cflags += ['-stdlib=libc++', '-nostdinc++', '-isystem', os.path.join(self.libcxx, 'include')]
+		return cflags
+
+	def linkflags(self):
+		return [
+			'--target=armv7-apple-ios6.1',
+			'-isysroot', self.sdk,
+			'-fuse-ld=' + self.ld,
+			'-stdlib=libc++',
+			'-L' + os.path.join(self.libcxx, 'lib'),
+			'-Wl,-no_pie',
+		]
+
+	def ldflags(self):
+		return []
+
 def options(opt):
 	xc = opt.add_option_group('Cross compile options')
 	xc.add_option('--android', action='store', dest='ANDROID_OPTS', default=None,
@@ -632,6 +677,8 @@ def options(opt):
 		help='enable building for Sailfish/Aurora')
 	xc.add_option('--emscripten', action='store_true', dest='EMSCRIPTEN', default = None,
 		help='enable building for Emscripten')
+	xc.add_option('--legacyios', action='store', dest='LEGACYIOS', default = None,
+		help='enable building for legacy iOS via clang + cctools ld64, format: --legacyios=<sdk-path>,<ld-path>,<libcxx-path>, example: --legacyios=/opt/iPhoneOS6.1.sdk,/opt/cctools/bin/arm-apple-darwin11-ld,/opt/llvm-project/libcxx')
 
 def configure(conf):
 	if 'CROSS_COMPILE' in conf.environ:
@@ -727,6 +774,30 @@ def configure(conf):
 		conf.env.LIB_M = ['m']
 		conf.env.VRTLD = ['vrtld']
 		conf.env.DEST_OS = 'psvita'
+	elif conf.options.LEGACYIOS:
+		values = conf.options.LEGACYIOS.split(',')
+		if len(values) != 3:
+			conf.fatal('Invalid --legacyios parameter value! Format: --legacyios=<sdk-path>,<ld-path>,<libcxx-path>')
+
+		conf.legacyios = legacyios = LegacyiOS(conf, values[0], values[1], values[2])
+		conf.environ['CC'] = legacyios.cc()
+		conf.environ['CXX'] = legacyios.cxx()
+		conf.environ['AR'] = legacyios.ar()
+		conf.environ['RANLIB'] = legacyios.ranlib()
+		conf.environ['STRIP'] = legacyios.strip()
+		conf.environ['OBJCOPY'] = 'llvm-objcopy'
+		conf.env.CFLAGS += legacyios.cflags()
+		conf.env.CXXFLAGS += legacyios.cflags(True)
+		conf.env.LINKFLAGS += legacyios.linkflags()
+		conf.env.LDFLAGS += legacyios.ldflags()
+		conf.env.HAVE_M = True
+		conf.env.LIB_M = ['m']
+		conf.env.DEST_OS = 'darwin'
+		conf.env.DEST_CPU = 'arm'
+		conf.env.DEST_BINFMT = 'mac-o'
+		conf.msg('Selected legacy iOS SDK', legacyios.sdk)
+		conf.msg('... cctools linker', legacyios.ld)
+		conf.msg('... libcxx path', legacyios.libcxx)
 	elif conf.options.PS4:
 		conf.ps4 = ps4 = PS4(conf)
 		conf.environ['CC'] = ps4.cc()

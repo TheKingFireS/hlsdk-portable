@@ -43,6 +43,7 @@ DEFINES = [
 'XASH_IOS',
 'XASH_IRIX',
 'XASH_JS',
+'XASH_LEGACYIOS',
 'XASH_LINUX',
 'XASH_LITTLE_ENDIAN',
 'XASH_MIPS',
@@ -86,6 +87,8 @@ def configure(conf):
 		buildos = "win32"
 	elif conf.env.XASH_LINUX:
 		buildos = "linux"
+	elif conf.env.XASH_LEGACYIOS:
+		buildos = "legacyios"
 	elif conf.env.XASH_IOS:
 		buildos = "ios"
 	elif conf.env.XASH_APPLE:
