@@ -97,8 +97,8 @@ void CRecharge::Spawn()
 	m_iJuice = (int)gSkillData.suitchargerCapacity;
 	pev->frame = 0;			
 	//LRC
-	if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a");
-	else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
+	//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a"); buz
+	//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
 }
 
 void CRecharge::Precache()
@@ -123,8 +123,8 @@ void CRecharge::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE use
 	{
 		pev->frame = 1;			
 		//LRC
-		if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "z");
-		else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "a");
+		//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "z"); buz
+		//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "a");
 		Off();
 	}
 
@@ -181,8 +181,8 @@ void CRecharge::Recharge( void )
 	m_iJuice = (int)gSkillData.suitchargerCapacity;
 	pev->frame = 0;	
 	//LRC
-	if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a");
-	else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
+	//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a"); buz
+	//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
 	SetThink(&CRecharge:: SUB_DoNothing );
 }
 

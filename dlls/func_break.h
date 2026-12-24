@@ -1,9 +1,9 @@
 /***
 *
 *	Copyright (c) 1996-2002, Valve LLC. All rights reserved.
-*	
-*	This product contains software technology licensed from Id 
-*	Software, Inc. ("Id Technology").  Id Technology (c) 1996 Id Software, Inc. 
+*
+*	This product contains software technology licensed from Id
+*	Software, Inc. ("Id Technology").  Id Technology (c) 1996 Id Software, Inc.
 *	All Rights Reserved.
 *
 *   Use, distribution, and modification of this source code and/or resulting
@@ -100,6 +100,6 @@ public:
 	int			m_iInitialRenderMode;
 	int			m_iClass; //so that monsters will attack it
 	int			m_iszWhenHit; // locus trigger
-	CPointEntity	*m_pHitProxy;
+	//CPointEntity	*m_pHitProxy;
 };
 #endif	// FUNC_BREAK_H

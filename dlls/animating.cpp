@@ -170,6 +170,14 @@ float CBaseAnimating::SetBoneController( int iController, float flValue )
 	return SetController( pmodel, pev, iController, flValue );
 }
 
+// buz
+float CBaseAnimating :: GetControllerBound( int iController )
+{
+	void *pmodel = GET_MODEL_PTR( ENT(pev) );
+
+	return GetControllerBound2( pmodel, pev, iController );
+}
+
 //=========================================================
 //=========================================================
 void CBaseAnimating::InitBoneControllers( void )

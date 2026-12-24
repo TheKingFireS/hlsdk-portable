@@ -59,6 +59,24 @@ const char *CBreakable::pSpawnObjects[] =
 	"weapon_satchel",	// 19
 	"weapon_snark",		// 20
 	"weapon_hornetgun",	// 21
+	"weapon_aks",		//22
+	"ammo_aks",			//23
+	"ammo_aksbox",		//24
+	"weapon_aps",		//25
+	"ammo_aps",			//26
+	"ammo_apsbox",		//27
+	"weapon_val",		//28
+	"ammo_val",			//29
+	"ammo_valbox",		//30
+	"weapon_rpk",		//31
+	"ammo_rpk",			//32
+	"ammo_rpkbox",		//33
+	"weapon_ak74",		//34
+	"ammo_ak74",		//35
+	"ammo_ak74box",		//36
+	"weapon_groza",		//37
+	"ammo_groza",		//38
+	"ammo_grozabox",	//39
 };
 
 void CBreakable::KeyValue( KeyValueData* pkvd )
@@ -161,7 +179,7 @@ TYPEDESCRIPTION CBreakable::m_SaveData[] =
 	DEFINE_FIELD( CBreakable, m_iInitialRenderAmt, FIELD_INTEGER ),
 	DEFINE_FIELD( CBreakable, m_iInitialRenderMode, FIELD_INTEGER ),
 	DEFINE_FIELD( CBreakable, m_iszWhenHit, FIELD_STRING ),
-	DEFINE_FIELD( CBreakable, m_pHitProxy, FIELD_CLASSPTR ),
+	//DEFINE_FIELD( CBreakable, m_pHitProxy, FIELD_CLASSPTR ),
 };
 
 IMPLEMENT_SAVERESTORE( CBreakable, CBaseDelay )
@@ -181,10 +199,10 @@ void CBreakable::Spawn( void )
 		pev->view_ofs = (pev->maxs + pev->mins) / 2;
 	}
 
-	if (m_iszWhenHit) //LRC - locus trigger
+	/*if (m_iszWhenHit) //LRC - locus trigger
 	{
 		m_pHitProxy = GetClassPtr( (CPointEntity*)NULL );
-	}
+	}*/
 
 	pev->solid = SOLID_BSP;
 	pev->movetype = MOVETYPE_PUSH;
@@ -649,9 +667,10 @@ void CBreakable::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vec
 	//LRC
 	if (m_iszWhenHit)
 	{
-		m_pHitProxy->pev->origin = ptr->vecEndPos;
+		/*m_pHitProxy->pev->origin = ptr->vecEndPos;
 		m_pHitProxy->pev->velocity = vecDir;
-		FireTargets( STRING(m_iszWhenHit), m_pHitProxy, this, USE_TOGGLE, 0 );
+		FireTargets( STRING(m_iszWhenHit), m_pHitProxy, this, USE_TOGGLE, 0 );*/
+		FireTargets( STRING(m_iszWhenHit), this, this, USE_TOGGLE, 0 );
 	}
 
 	CBaseDelay::TraceAttack( pevAttacker, flDamage, vecDir, ptr, bitsDamageType );
@@ -891,10 +910,10 @@ void CBreakable::Die( void )
 	pev->effects |= EF_NODRAW;
 	pev->takedamage = DAMAGE_NO;
 
-	if (m_iStyle >= 32)
+	/*if (m_iStyle >= 32) buz
 		LIGHT_STYLE(m_iStyle, "a");
 	else if (m_iStyle <= -32)
-		LIGHT_STYLE(-m_iStyle, "z");
+		LIGHT_STYLE(-m_iStyle, "z");*/
 
 	// Fire targets on break
 	SUB_UseTargets( NULL, USE_TOGGLE, 0 );
@@ -915,12 +934,12 @@ void CBreakable::Die( void )
 //		ALERT(at_debug,"No respawn\n");
 
 		//tidy up
-		if (m_pHitProxy)
+		/*if (m_pHitProxy)
 		{
 			m_pHitProxy->SetThink(&CBreakable::SUB_Remove );
 			m_pHitProxy->SetNextThink( 0.1f );
 			m_pHitProxy = NULL;
-		}
+		}*/
 
 		SetThink(&CBreakable::SUB_Remove );
 		SetNextThink( 0.1f );

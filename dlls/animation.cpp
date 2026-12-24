@@ -260,6 +260,28 @@ void GetSequenceInfo( void *pmodel, entvars_t *pev, float *pflFrameRate, float *
 	}
 }
 
+// buz
+float GetSequenceTime( void *pmodel, int seqnum )
+{
+	studiohdr_t *pstudiohdr;
+
+	pstudiohdr = (studiohdr_t *)pmodel;
+	if (! pstudiohdr)
+		return 0;
+
+	mstudioseqdesc_t	*pseqdesc;
+
+	if (seqnum >= pstudiohdr->numseq)
+		return 0;
+
+	pseqdesc = (mstudioseqdesc_t *)((byte *)pstudiohdr + pstudiohdr->seqindex) + (int)seqnum;
+
+	if (pseqdesc->numframes > 1)
+		return (pseqdesc->numframes - 1) / pseqdesc->fps;
+	else
+		return 0;
+}
+
 int GetSequenceFlags( void *pmodel, entvars_t *pev )
 {
 	studiohdr_t *pstudiohdr;
@@ -372,6 +394,32 @@ float SetController( void *pmodel, entvars_t *pev, int iController, float flValu
 	pev->controller[iController] = setting;
 
 	return setting * ( 1.0f / 255.0f ) * (pbonecontroller->end - pbonecontroller->start ) + pbonecontroller->start;
+}
+
+// buz: GetControllerBound
+float GetControllerBound2( void *pmodel, entvars_t *pev, int iController )
+{
+	studiohdr_t *pstudiohdr;
+	pstudiohdr = (studiohdr_t *)pmodel;
+	if (! pstudiohdr)
+		return 0;
+
+	mstudiobonecontroller_t	*pbonecontroller = (mstudiobonecontroller_t *)((byte *)pstudiohdr + pstudiohdr->bonecontrollerindex);
+
+	// find first controller that matches the index
+	int i = 0;
+	for (i = 0; i < pstudiohdr->numbonecontrollers; i++, pbonecontroller++)
+	{
+		if (pbonecontroller->index == iController)
+			break;
+	}
+
+	if (i >= pstudiohdr->numbonecontrollers)
+		return 0;
+
+	float result = pbonecontroller->end;
+	if (result < 0) result *= -1;
+	return result;
 }
 
 float SetBlending( void *pmodel, entvars_t *pev, int iBlender, float flValue )
