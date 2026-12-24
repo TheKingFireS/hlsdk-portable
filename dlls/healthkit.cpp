@@ -222,8 +222,8 @@ void CWallHealth::Spawn()
 	m_iJuice = (int)gSkillData.healthchargerCapacity;
 	pev->frame = 0;
 	//LRC
-	if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a");
-	else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
+	//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a");
+	//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
 }
 
 void CWallHealth::Precache()
@@ -247,8 +247,8 @@ void CWallHealth::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE u
 	{
 		pev->frame = 1;			
 		//LRC
-		if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "z");
-		else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "a");
+		//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "z");
+		//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "a");
 		Off();
 	}
 
@@ -299,8 +299,8 @@ void CWallHealth::Recharge( void )
 	m_iJuice = (int)gSkillData.healthchargerCapacity;
 	pev->frame = 0;			
 	//LRC
-	if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a");
-	else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
+	//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a");
+	//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
 	SetThink(&CWallHealth:: SUB_DoNothing );
 }
 
