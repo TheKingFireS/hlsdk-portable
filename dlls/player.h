@@ -73,6 +73,13 @@ extern float g_fEnvFadeTime;
 #define	SOUND_FLASHLIGHT_ON		"items/flashlight1.wav"
 #define	SOUND_FLASHLIGHT_OFF	"items/flashlight1.wav"
 
+// buz: gasmask sounds
+#define SOUND_GASMASK_ON	"items/gasmask1.wav"
+#define SOUND_GASMASK_OFF	"items/gasmask2.wav"
+// buz: headshield sounds
+#define SOUND_SHIELD_ON		"items/headshield1.wav"
+#define SOUND_SHIELD_OFF	"items/headshield2.wav"
+
 #define TEAM_NAME_LENGTH	16
 
 typedef enum
@@ -145,9 +152,45 @@ public:
 	unsigned int		m_afPhysicsFlags;	// physics flags - set when 'normal' physics should be revisited or overriden
 	float				m_fNextSuicideTime; // the time after which the player can next use the suicide command
 
+	// buz: gasmask
+	//int	m_iHasGasMask;
+	int		m_iGasMaskOn;
+	int		m_iUpdateGasMask;
+	float	m_flGasMaskTime;
+	float	m_flNextBreathTime;
+	int		m_iLastGasMaskSound;
+
+	// buz: head shield
+	int		m_iHeadShieldOn;
+	int		m_iUpdateHeadShield;
+	float	m_flHeadShieldTime;
+
+	// buz: special tank
+	CBaseEntity		*m_pSpecTank;
+
+	// buz: current playing mp3 file
+	string_t	m_strCurrentMp3;
+	int			m_iMp3NeedsUpdate;
+
+	void	PlayerSetMP3( string_t strindex );
+
+	// buz: current goal description
+	string_t	m_strCurrentGoalName;
+	string_t	m_strCurrentGoalImageName;
+	string_t	m_strCurrentGoalTitleName;
+	int			m_iGoalNeedsUpdate;
+
+	void	PlayerSetGoalDesc( string_t strindex, string_t title, string_t imgname );
+
 	// buz: jumping height
 	int		m_iJumpHeight; // in percents, 0 - 100
 	void	SetJumpHeight( int value );
+
+	// buz: real lightlevel (from 0 to 1)
+	float	m_fLightlevel;
+
+	// buz: last monster, who consider this player his enemy (allies will attack him)
+	EHANDLE	m_hLastEnemy;
 
 	// these are time-sensitive things that we keep track of
 	float				m_flTimeStepSound;	// when the last stepping sound was made
@@ -250,7 +293,10 @@ public:
 	void RenewItems(void);
 	void PackDeadPlayerItems( void );
 	void RemoveAllItems( BOOL removeSuit );
+	// CHECK NOW, MODIFY LATER
 	void RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, int iBolt, int iARGren, int iRock, int iEgon, int iSatchel, int iSnark, int iTrip, int iGren, int iHornet );
+	//void RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, int iBolt, int iARGren, int iRock, int iEgon, int iSatchel, int iSnark, int iTrip, int iGren, int iHornet,
+	//	int iAps, int iBarret, int iAk, int iAsval, int iRpk, int iGroza, int iPK);
 	void RemoveAmmo( const char* szName, int iAmount );
 	BOOL SwitchWeapon( CBasePlayerItem *pWeapon );
 
@@ -266,6 +312,10 @@ public:
 	BOOL			FlashlightIsOn( void );
 	void			FlashlightTurnOn( void );
 	void			FlashlightTurnOff( void );
+
+	// buz
+	void	ToggleGasMask( void );
+	void	ToggleHeadShield( void );
 
 	void UpdatePlayerSound ( void );
 	void DeathSound ( void );
@@ -354,6 +404,23 @@ public:
 	int m_iAutoWepSwitch;
 
 	Vector m_vecLastViewAngles;
+
+	// rain
+	int		Rain_dripsPerSecond;
+	float	Rain_windX, Rain_windY;
+	float	Rain_randX, Rain_randY;
+
+	int		Rain_ideal_dripsPerSecond;
+	float	Rain_ideal_windX, Rain_ideal_windY;
+	float	Rain_ideal_randX, Rain_ideal_randY;
+
+	float	Rain_endFade; // 0 means off
+	float	Rain_nextFadeUpdate;
+
+	int		Rain_needsUpdate;
+
+	void SendInitMessages(); // buz
+	int m_iInitMessagesSent; // buz
 };
 
 #define AUTOAIM_2DEGREES  0.0348994967025

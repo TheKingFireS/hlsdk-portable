@@ -27,6 +27,7 @@
 #include	"scripted.h"
 #include	"weapons.h"
 #include	"soundent.h"
+#include	"rushscript.h" // buz
 
 //=========================================================
 // Monster's Anim Events Go Here
@@ -54,7 +55,10 @@ public:
 
 	void RunTask( Task_t *pTask );
 	void StartTask( Task_t *pTask );
-	virtual int ObjectCaps( void ) { return CTalkMonster :: ObjectCaps() | FCAP_IMPULSE_USE; }
+
+	// Wargon: Юзать монстра можно только если он жив. Это нужно чтобы иконка юза не показывалась на мертвых монстрах.
+	virtual int	ObjectCaps( void ) { if (pev->deadflag == DEAD_NO) return CTalkMonster :: ObjectCaps() | FCAP_IMPULSE_USE | FCAP_DISTANCE_USE; else return CTalkMonster::ObjectCaps(); }
+
 	int TakeDamage( entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType);
 	BOOL CheckRangeAttack1( float flDot, float flDist );
 
@@ -693,10 +697,12 @@ void CBarney::Killed( entvars_t *pevAttacker, int iGib )
 		GetAttachment( 0, vecGunPos, vecGunAngles );
 
 		CBaseEntity *pGun;
-		if (pev->frags)
+		/*if (pev->frags)
 			pGun = DropItem( "weapon_357", vecGunPos, vecGunAngles );
 		else
-			pGun = DropItem( "weapon_9mmhandgun", vecGunPos, vecGunAngles );
+			pGun = DropItem( "weapon_9mmhandgun", vecGunPos, vecGunAngles );*/
+		// buz:
+		pGun = DropItem( "weapon_aps", vecGunPos, vecGunAngles );
 	}
 
 	SetUse( NULL );	
@@ -810,6 +816,23 @@ Schedule_t *CBarney::GetSchedule( void )
 		{
 			// flinch if hurt
 			return GetScheduleOfType( SCHED_SMALL_FLINCH );
+		}
+
+		// buz: rush target
+		if (!FStringNull(m_hRushEntity) && (gpGlobals->time > m_flRushNextTime) && (m_flRushNextTime != -1))
+		{
+			CBaseEntity *pRushEntity = UTIL_FindEntityByTargetname( NULL, STRING( m_hRushEntity ) );
+			if (pRushEntity)
+			{
+				CStartRush* pRush = (CStartRush*)pRushEntity;
+				m_hTargetEnt = pRush->GetDestinationEntity();
+
+				return GetScheduleOfType( SCHED_RUSH_TARGET );
+			}
+			else
+				// rush entity not found on this map.
+				//   try again after next changelevel
+				m_flRushNextTime = -1;
 		}
 
 		if( m_hEnemy == 0 && IsFollowing() )

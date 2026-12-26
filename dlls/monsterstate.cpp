@@ -80,8 +80,8 @@ void CBaseMonster::RunAI( void )
 		// things will happen before the player gets there!
 		// UPDATE: We now let COMBAT state monsters think and act fully outside of player PVS. This allows the player to leave 
 		// an area where monsters are fighting, and the fight will continue.
-		if( !FNullEnt( FIND_CLIENT_IN_PVS( edict() ) ) || ( m_MonsterState == MONSTERSTATE_COMBAT ) )
-		{
+		//if( !FNullEnt( FIND_CLIENT_IN_PVS( edict() ) ) || ( m_MonsterState == MONSTERSTATE_COMBAT ) )
+		//{
 			Look( m_flDistLook );
 			Listen();// check for audible sounds. 
 
@@ -89,7 +89,7 @@ void CBaseMonster::RunAI( void )
 			ClearConditions( IgnoreConditions() );
 
 			GetEnemy();
-		}
+		//} buz: monsters can act anytime - for rush scripts
 
 		// do these calculations if monster has an enemy.
 		if( m_hEnemy != 0 )
@@ -110,6 +110,14 @@ void CBaseMonster::RunAI( void )
 	// we throw them out cause we don't want them sitting around through the lifespan of a schedule
 	// that doesn't use them. 
 	m_afConditions &= ~( bits_COND_LIGHT_DAMAGE | bits_COND_HEAVY_DAMAGE );
+
+	// buz
+	if (m_MonsterState == MONSTERSTATE_COMBAT ||
+		m_MonsterState == MONSTERSTATE_ALERT ||
+		m_MonsterState == MONSTERSTATE_HUNT)
+	{
+		m_iUseAlertAnims = 1;
+	}
 }
 
 //=========================================================

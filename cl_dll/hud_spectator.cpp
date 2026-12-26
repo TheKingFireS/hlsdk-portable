@@ -138,7 +138,7 @@ void SpectatorMenu( void )
 		return;
 	}
 
-	gViewPort->m_pSpectatorPanel->ShowMenu( atoi( gEngfuncs.Cmd_Argv( 1 ) ) != 0 );
+	//gViewPort->m_pSpectatorPanel->ShowMenu( atoi( gEngfuncs.Cmd_Argv( 1 ) ) != 0 );
 }
 
 void ToggleScores( void )
@@ -773,12 +773,12 @@ void CHudSpectator::DirectorMessage( int iSize, void *pbuf )
 			READ_LONG(); // total number of spectator slots
 			m_iSpectatorNumber = READ_LONG(); // total number of spectator
 			READ_WORD(); // total number of relay proxies
-			gViewPort->UpdateSpectatorPanel();
+			//gViewPort->UpdateSpectatorPanel();
 			break;
 		case DRC_CMD_BANNER:
 			// gEngfuncs.Con_DPrintf( "GUI: Banner %s\n",READ_STRING() ); // name of banner tga eg gfx/temp/7454562234563475.tga
-			gViewPort->m_pSpectatorPanel->m_TopBanner->LoadImage( READ_STRING() );
-			gViewPort->UpdateSpectatorPanel();
+			//gViewPort->m_pSpectatorPanel->m_TopBanner->LoadImage( READ_STRING() );
+			//gViewPort->UpdateSpectatorPanel();
 			break;
 		case DRC_CMD_STUFFTEXT:
 			gEngfuncs.pfnFilteredClientCmd( READ_STRING() );
@@ -1000,8 +1000,8 @@ void CHudSpectator::HandleButtonsDown( int ButtonPressed )
 		return;
 
 	// enable spectator screen
-	if( ButtonPressed & IN_DUCK )
-		gViewPort->m_pSpectatorPanel->ShowMenu( !gViewPort->m_pSpectatorPanel->m_menuVisible );
+	//if( ButtonPressed & IN_DUCK )
+	//	gViewPort->m_pSpectatorPanel->ShowMenu( !gViewPort->m_pSpectatorPanel->m_menuVisible );
 
 	//  'Use' changes inset window mode
 	if( ButtonPressed & IN_USE )
@@ -1071,7 +1071,7 @@ void CHudSpectator::HandleButtonsUp( int ButtonPressed )
 	if( !gViewPort )
 		return;
 
-	if( !gViewPort->m_pSpectatorPanel->isVisible() )
+	//if( !gViewPort->m_pSpectatorPanel->isVisible() )
 		return; // dont do anything if not in spectator mode
 
 	if( ButtonPressed & ( IN_FORWARD | IN_BACK ) )
@@ -1184,7 +1184,7 @@ void CHudSpectator::SetModes( int iNewMainMode, int iNewInsetMode )
 		gHUD.m_TextMessage.MsgFunc_TextMsg( NULL, strlen( string ) + 1, string );
 	}
 
-	gViewPort->UpdateSpectatorPanel();
+	//gViewPort->UpdateSpectatorPanel();
 }
 
 bool CHudSpectator::IsActivePlayer( cl_entity_t *ent )
@@ -1836,7 +1836,7 @@ void CHudSpectator::CheckSettings()
 		m_pip->value = INSET_OFF;
 
 	// draw small border around inset view, adjust upper black bar
-	gViewPort->m_pSpectatorPanel->EnableInsetView( m_pip->value != INSET_OFF );
+	//gViewPort->m_pSpectatorPanel->EnableInsetView( m_pip->value != INSET_OFF );
 }
 
 int CHudSpectator::ToggleInset( bool allowOff )
@@ -1915,5 +1915,5 @@ void CHudSpectator::InitHUDData()
 	g_iUser2 = 0; // fake not target until first camera command
 
 	// reset HUD FOV
-	gHUD.m_iFOV =  CVAR_GET_FLOAT( "default_fov" );
+	gHUD.m_iFOV = 90;// CVAR_GET_FLOAT( "default_fov" ); // buz: turn off
 }

@@ -27,17 +27,17 @@
 #include	"animation.h"
 #include	"soundent.h"
 
-#define NUM_SCIENTIST_HEADS		4 // four heads available for scientist model
+//#define NUM_SCIENTIST_HEADS		4 // four heads available for scientist model
 
 static cvar_t *g_psv_override_scientist_mdl;
 
-enum
+/*enum
 {
 	HEAD_GLASSES = 0,
 	HEAD_EINSTEIN = 1,
 	HEAD_LUTHER = 2,
 	HEAD_SLICK = 3
-};
+};*/
 
 enum
 {
@@ -81,13 +81,17 @@ public:
 	void HandleAnimEvent( MonsterEvent_t *pEvent );
 	void RunTask( Task_t *pTask );
 	void StartTask( Task_t *pTask );
-	int ObjectCaps( void ) { return CTalkMonster::ObjectCaps() | FCAP_IMPULSE_USE; }
+
+	// Wargon: Юзать монстра можно только если он жив. Это нужно чтобы иконка юза не показывалась на мертвых монстрах.
+	int	ObjectCaps( void ) { if (pev->deadflag == DEAD_NO) return CTalkMonster :: ObjectCaps() | FCAP_IMPULSE_USE | FCAP_DISTANCE_USE; else return CTalkMonster::ObjectCaps(); }
+
 	int TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType );
 	virtual int FriendNumber( int arrayNumber );
 	void SetActivity( Activity newActivity );
 	Activity GetStoppedActivity( void );
 	int ISoundMask( void );
 	void DeclineFollowing( void );
+	void BlockedByPlayer ( CBasePlayer *pBlocker ); // buz
 
 	float CoverRadius( void ) { return 1200; }		// Need more room for cover because scientists want to get far away!
 	BOOL DisregardEnemy( CBaseEntity *pEnemy ) { return !pEnemy->IsAlive() || ( gpGlobals->time - m_fearTime ) > 15; }
@@ -419,6 +423,21 @@ DEFINE_CUSTOM_SCHEDULES( CScientist )
 
 IMPLEMENT_CUSTOM_SCHEDULES( CScientist, CTalkMonster )
 
+void CScientist::BlockedByPlayer ( CBasePlayer *pBlocker )
+{
+	if (m_iszSpeakAs)
+	{
+		char szBuf[32];
+		strcpy(szBuf,STRING(m_iszSpeakAs));
+		strcat(szBuf,"_BLOCKED");
+		PlaySentence( szBuf, 4, VOL_NORM, ATTN_NORM );
+	}
+	else
+	{
+		PlaySentence( "SC_BLOCKED", 4, VOL_NORM, ATTN_NORM );
+	}
+}
+
 void CScientist::DeclineFollowing( void )
 {
 	Talk( 10 );
@@ -637,14 +656,15 @@ void CScientist::HandleAnimEvent( MonsterEvent_t *pEvent )
 		break;
 	case SCIENTIST_AE_NEEDLEON:
 		{
-			int oldBody = pev->body;
-			pev->body = ( oldBody % NUM_SCIENTIST_HEADS ) + NUM_SCIENTIST_HEADS * 1;
+			// buz: no model change in heal. Maybe later will be added
+			//int oldBody = pev->body;
+			//pev->body = ( oldBody % NUM_SCIENTIST_HEADS ) + NUM_SCIENTIST_HEADS * 1;
 		}
 		break;
 	case SCIENTIST_AE_NEEDLEOFF:
 		{
-			int oldBody = pev->body;
-			pev->body = ( oldBody % NUM_SCIENTIST_HEADS ) + NUM_SCIENTIST_HEADS * 0;
+			//int oldBody = pev->body;
+			//pev->body = ( oldBody % NUM_SCIENTIST_HEADS ) + NUM_SCIENTIST_HEADS * 0;
 		}
 		break;
 	default:
@@ -658,11 +678,11 @@ void CScientist::HandleAnimEvent( MonsterEvent_t *pEvent )
 void CScientist::Spawn( void )
 {
 	// We need to set it before precache so the right voice will be chosen
-	if( pev->body == -1 )
+	/*if( pev->body == -1 )
 	{
 		// -1 chooses a random head
 		pev->body = RANDOM_LONG( 0, NUM_SCIENTIST_HEADS - 1 );// pick a head, any head
-	}
+	}*/
 
 	Precache();
 
@@ -685,12 +705,13 @@ void CScientist::Spawn( void )
 
 	m_afCapability = bits_CAP_HEAR | bits_CAP_TURN_HEAD | bits_CAP_OPEN_DOORS | bits_CAP_AUTO_DOORS | bits_CAP_USE;
 
+	// buz: remove this scientist skin mess etc
 	// White hands
-	pev->skin = 0;
+	/*pev->skin = 0;
 
 	// Luther is black, make his hands black
 	if( pev->body == HEAD_LUTHER )
-		pev->skin = 1;
+		pev->skin = 1;*/
 
 	MonsterInit();
 	SetUse(&CScientist :: FollowerUse );
@@ -760,7 +781,7 @@ void CScientist::TalkInit()
 	m_szGrp[TLK_MORTAL] = "SC_MORTAL";
 	}
 
-	// get voice for head
+	/*// get voice for head
 	switch( pev->body % NUM_SCIENTIST_HEADS )
 	{
 	default:
@@ -776,7 +797,8 @@ void CScientist::TalkInit()
 	case HEAD_SLICK:
 		m_voicePitch = 100;
 		break;	//slick
-	}
+	}*/ // buz
+	m_voicePitch = 100; // buz
 }
 
 int CScientist::TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, float flDamage, int bitsDamageType )
@@ -853,7 +875,14 @@ void CScientist::Killed( entvars_t *pevAttacker, int iGib )
 
 void CScientist::SetActivity( Activity newActivity )
 {
+	// is this correct way?
 	int iSequence;
+
+	// buz
+	/*if ((newActivity == ACT_WALK) && m_iUseAlertAnims)
+		newActivity = ACT_WALK_SCARED;
+	else if ((newActivity == ACT_RUN) && m_iUseAlertAnims)
+		newActivity = ACT_RUN_SCARED;*/
 
 	iSequence = LookupActivity( newActivity );
 
@@ -1181,7 +1210,7 @@ void CDeadScientist::Spawn()
 	
 	m_bloodColor = BLOOD_COLOR_RED;
 
-	if( pev->body == -1 )
+	/*if( pev->body == -1 )
 	{
 		// -1 chooses a random head
 		pev->body = RANDOM_LONG( 0, NUM_SCIENTIST_HEADS - 1 );// pick a head, any head
@@ -1191,7 +1220,7 @@ void CDeadScientist::Spawn()
 	if( pev->body == HEAD_LUTHER )
 		pev->skin = 1;
 	else
-		pev->skin = 0;
+		pev->skin = 0;*/ // buz
 
 	pev->sequence = LookupSequence( m_szPoses[m_iPose] );
 	if( pev->sequence == -1 )
@@ -1296,7 +1325,7 @@ void CSittingScientist::Spawn()
 	if (!FBitSet(pev->spawnflags, SF_SITTINGSCI_POSTDISASTER)) //LRC- allow a sitter to be postdisaster.
 	SetBits( pev->spawnflags, SF_MONSTER_PREDISASTER ); // predisaster only!
 
-	if( pev->body == -1 )
+	/*if( pev->body == -1 )
 	{
 		// -1 chooses a random head
 		pev->body = RANDOM_LONG( 0, NUM_SCIENTIST_HEADS - 1 );// pick a head, any head
@@ -1304,7 +1333,7 @@ void CSittingScientist::Spawn()
 
 	// Luther is black, make his hands black
 	if( pev->body == HEAD_LUTHER )
-		pev->skin = 1;
+		pev->skin = 1;*/
 
 	m_baseSequence = LookupSequence( "sitlookleft" );
 	pev->sequence = m_baseSequence + RANDOM_LONG( 0, 4 );

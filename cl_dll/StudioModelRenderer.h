@@ -9,6 +9,27 @@
 #if !defined ( STUDIOMODELRENDERER_H )
 #define STUDIOMODELRENDERER_H
 
+//#include "gl_dlight.h"
+
+//
+// buz: extended lighting info
+//
+
+#define MAX_MODEL_DYNLIGHTS		4
+
+struct lighting_ext
+{
+	vec3_t	ambientlight;
+	vec3_t	addlight;
+	vec3_t	lightdir;
+};
+
+/*struct entity_light
+{
+	lighting_ext	light;
+	DynamicLight*	dlights[MAX_MODEL_DYNLIGHTS];
+};*/
+
 /*
 ====================
 CStudioModelRenderer
@@ -96,6 +117,9 @@ public:
 	// Process movement of player
 	virtual void StudioProcessGait( entity_state_t *pplayer );
 
+	int StudioDrawHeadShield(); // buz test
+	int StudioDrawCustomEntity(cl_entity_t *ent, int amb = -1, int shade = -1); // buz
+
 public:
 
 	// Client clock
@@ -182,6 +206,29 @@ public:
 	// Concatenated bone and light transforms
 	float			(*m_pbonetransform)[MAXSTUDIOBONES][3][4];
 	float			(*m_plighttransform)[MAXSTUDIOBONES][3][4];
+
+	//==============================================
+	// buz: custom model rendering
+	//==============================================
+
+	void GL_SetupModel( int bodypart );
+	void GL_DrawPoints();
+
+	void GL_SetupRenderer( int rendermode );
+	void GL_RestoreRenderer();
+
+	void GL_SetupLighting ();
+	void GL_SetupTextureHeader();
+
+	// internal
+
+	studiohdr_t		*m_pTextureHeader;
+
+//	void Lighting (float *lv, int bone, int flags, vec3_t normal);
+	void Lighting (vec3_t &lv, int bone, int flags, vec3_t normal);
+	void Chrome (int *pchrome, int bone, vec3_t normal);
 };
+
+void EXT_LightPoint(vec3_t pos, lighting_ext *lightinfo, int invlight); // buz
 
 #endif // STUDIOMODELRENDERER_H

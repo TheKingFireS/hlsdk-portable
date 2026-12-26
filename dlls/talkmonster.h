@@ -38,7 +38,7 @@
 #define bit_saidHeard			(1<<6)
 #define bit_saidSmelled			(1<<7)
 
-#define TLK_CFRIENDS		3
+#define TLK_CFRIENDS		6
 
 typedef enum
 {
@@ -130,7 +130,7 @@ public:
 	int				FIdleStare( void );
 	int				FIdleHello( void );
 	void			IdleHeadTurn( Vector &vecFriend );
-	int				FOkToSpeak( void );
+	virtual int		FOkToSpeak( void ); // buz: military overrides it
 	void			TrySmellTalk( void );
 	CBaseEntity		*EnumFriends( CBaseEntity *pentPrevious, int listNumber, BOOL bTrace );
 	void			AlertFriends( void );
@@ -141,8 +141,8 @@ public:
 	// For following
 	BOOL			CanFollow( void );
 	BOOL			IsFollowing( void ) { return m_hTargetEnt != 0 && m_hTargetEnt->IsPlayer(); }
-	void			StopFollowing( BOOL clearSchedule );
-	void			StartFollowing( CBaseEntity *pLeader );
+	void			StopFollowing( BOOL clearSchedule, int speakSentence = TRUE );
+	void			StartFollowing( CBaseEntity *pLeader, int speakSentence = TRUE );
 	virtual void	DeclineFollowing( void ) {}
 	void			LimitFollowers( CBaseEntity *pPlayer, int maxFollowers );
 
@@ -150,6 +150,8 @@ public:
 	
 	virtual void	SetAnswerQuestion( CTalkMonster *pSpeaker );
 	virtual int		FriendNumber( int arrayNumber )	{ return arrayNumber; }
+
+	virtual void	TalkAboutDeadFriend( CTalkMonster *pfriend ) {}; // buz
 
 	virtual int		Save( CSave &save );
 	virtual int		Restore( CRestore &restore );
@@ -168,6 +170,8 @@ public:
 	string_t		m_iszUnUse;						// Custom +USE sentence group (stop following)
 	string_t		m_iszDecline;					// Custom +USE sentence group (refuse to follow) LRC
 	string_t		m_iszSpeakAs;					// Change the prefix for all this monster's speeches LRC
+
+	int			m_deathNoticed; // buz: friends are noticed about my death
 
 	float		m_flLastSaidSmelled;// last time we talked about something that stinks
 	float		m_flStopTalkTime;// when in the future that I'll be done saying this sentence.

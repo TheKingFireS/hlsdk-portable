@@ -79,6 +79,18 @@ public:
 #define	WEAPON_SATCHEL			14
 #define	WEAPON_SNARK			15
 
+// buz: paranoia weapons goes here
+#define WEAPON_AKS				16
+#define WEAPON_APS				17
+#define WEAPON_VAL				18
+#define WEAPON_RPK				19
+#define WEAPON_AK47				20
+#define WEAPON_GROZA			21
+
+#define WEAPON_GASMASK		22
+#define WEAPON_HEADSHIELD	23
+#define WEAPON_PAINKILLER	24
+
 #define WEAPON_ALLWEAPONS		(~(1<<WEAPON_SUIT))
 
 #define WEAPON_SUIT				31	// ?????
@@ -114,6 +126,14 @@ public:
 #define SNARK_MAX_CARRY			15
 #define HORNET_MAX_CARRY		8
 #define M203_GRENADE_MAX_CARRY	10
+// buz: paranoia wpns
+#define APS_MAX_CARRY			120
+#define BARRET_MAX_CARRY		60
+#define AK_MAX_CARRY			120
+#define AK47_MAX_CARRY			120
+#define PARANOIA_MP5_MAX_CARRY	120
+#define ASVAL_MAX_CARRY			80
+#define RPK_MAX_CARRY			200
 
 // the maximum amount of ammo each weapon's clip can hold
 #define WEAPON_NOCLIP			-1
@@ -132,6 +152,15 @@ public:
 #define SATCHEL_MAX_CLIP		WEAPON_NOCLIP
 #define TRIPMINE_MAX_CLIP		WEAPON_NOCLIP
 #define SNARK_MAX_CLIP			WEAPON_NOCLIP
+// buz: paranoia wpns
+#define APS_MAX_CLIP			12
+#define BARRET_MAX_CLIP			20
+#define AKS_MAX_CLIP			30
+#define AK47_MAX_CLIP			30
+#define PARANOIA_MP5_MAX_CLIP	30
+#define ASVAL_MAX_CLIP			20
+#define RPK_MAX_CLIP			100
+#define GROZA_MAX_CLIP			30
 
 // the default amount of ammo that comes with each gun when it spawns
 #define GLOCK_DEFAULT_GIVE			17
@@ -149,6 +178,15 @@ public:
 #define TRIPMINE_DEFAULT_GIVE		1
 #define SNARK_DEFAULT_GIVE			5
 #define HIVEHAND_DEFAULT_GIVE		8
+// buz: paranoia wpns
+#define APS_DEFAULT_GIVE			24
+#define BARRET_DEFAULT_GIVE			40
+#define AKS_DEFAULT_GIVE			30
+#define AK47_DEFAULT_GIVE			40
+#define PARANOIA_MP5_DEFAULT_GIVE	30
+#define ASVAL_DEFAULT_GIVE			20
+#define RPK_DEFAULT_GIVE			100
+#define GROZA_DEFAULT_GIVE			30
 
 // The amount of ammo given to a player by an ammo item.
 #define AMMO_URANIUMBOX_GIVE	20
@@ -175,7 +213,24 @@ typedef	enum
 
 	BULLET_MONSTER_9MM,
 	BULLET_MONSTER_MP5,
-	BULLET_MONSTER_12MM
+	BULLET_MONSTER_12MM,
+
+// paranoia bullets
+	BULLET_PLAYER_APS,
+	BULLET_PLAYER_BARRET,
+	BULLET_PLAYER_AKS,
+	BULLET_PLAYER_AK47,
+	BULLET_PLAYER_ASVAL,
+	BULLET_PLAYER_RPK,
+	BULLET_PLAYER_GROZA,
+
+	BULLET_MONSTER_AK,
+	BULLET_MONSTER_ASVAL,
+	BULLET_MONSTER_GROZA,
+	BULLET_MONSTER_GLOCK,
+
+	BULLET_TERROR_AK,
+	BULLET_TERROR_RPK
 } Bullet;
 
 #define ITEM_FLAG_SELECTONEMPTY		1
@@ -212,6 +267,16 @@ typedef struct
 class CBasePlayerItem : public CBaseAnimating
 {
 public:
+	// buz: get advance spread vec to send it to client
+	// gun dont use advanced spread by default
+	virtual Vector GetSpreadVec( void ) {return Vector(0, 0, 0);};
+
+	// buz: gun jumping actions
+	virtual void PlayerJump() {};
+
+	// buz: get current weapon mode (for toggleable weapons)
+	virtual int GetMode( void ) {return 0;}; // 0 means gun dont use mode
+
 	virtual void SetObjectCollisionBox( void );
 
 	virtual int		Save( CSave &save );
@@ -223,6 +288,12 @@ public:
 	virtual int AddDuplicate( CBasePlayerItem *pItem ) { return FALSE; }	// return TRUE if you want your duplicate removed from world
 	void EXPORT DestroyItem( void );
 	void EXPORT DefaultTouch( CBaseEntity *pOther );	// default weapon touch
+
+	// Wargon: Переменные для юзабельности оружий.
+	void EXPORT DefaultUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value ) { DefaultTouch( pActivator ); }
+	virtual int ObjectCaps( void ) { return m_iCurrCaps | FCAP_ACROSS_TRANSITION; }
+	int m_iCurrCaps;
+
 	void EXPORT FallThink ( void );// when an item is first spawned, this think is run to determine when the object has hit the ground.
 	void EXPORT Materialize( void );// make a weapon visible and tangible
 	void EXPORT AttemptToMaterialize( void );  // the weapon desires to become visible and tangible, if the game rules allow for it
@@ -363,6 +434,15 @@ class CBasePlayerAmmo : public CBaseEntity
 {
 public:
 	virtual void Spawn( void );
+
+	// Wargon: Переменные для юзабельности патронов.
+	/*virtual int Save( CSave &save );
+	virtual int Restore( CRestore &restore );*/ // CHECK NOW, MODIFY LATER
+	static TYPEDESCRIPTION m_SaveData[];
+	void EXPORT DefaultUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value ) { DefaultTouch( pActivator ); }
+	virtual int ObjectCaps( void ) { return m_iCurrCaps | FCAP_ACROSS_TRANSITION; }
+	int m_iCurrCaps;
+
 	void EXPORT DefaultTouch( CBaseEntity *pOther ); // default weapon touch
 	virtual BOOL AddAmmo( CBaseEntity *pOther ) { return TRUE; };
 

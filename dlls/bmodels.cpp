@@ -80,8 +80,8 @@ void CFuncWall::Spawn( void )
 	pev->flags |= FL_WORLDBRUSH;
 
 	//LRC
-	if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a");
-	else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
+	//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a"); buz
+	//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
 }
 
 void CFuncWall::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
@@ -89,7 +89,7 @@ void CFuncWall::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE use
 	if( ShouldToggle( useType, (int)( pev->frame ) ) )
 	{
 		pev->frame = 1 - pev->frame;
-		if (m_iStyle >= 32)
+		/*if (m_iStyle >= 32)
 		{
 			if (pev->frame)
 				LIGHT_STYLE(m_iStyle, "z");
@@ -102,7 +102,7 @@ void CFuncWall::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE use
 				LIGHT_STYLE(-m_iStyle, "a");
 			else
 				LIGHT_STYLE(-m_iStyle, "z");
-		}
+		}*/ // buz
 	}
 }
 
@@ -952,8 +952,9 @@ void CPendulum :: SwingThink( void )
 	float delta, dt;
 
 	delta = CBaseToggle::AxisDelta( pev->spawnflags, pev->angles, m_center );
-	dt = gpGlobals->time - m_time;	// How much time has passed?
-	m_time = gpGlobals->time;		// Remember the last time called
+	//dt = gpGlobals->time - m_time;	// How much time has passed?
+	//m_time = gpGlobals->time;		// Remember the last time called
+	dt = 0.1; // buz: it is thinking with 0.1 step...
 
 	if( delta > 0.0f && m_accel > 0.0f )
 		pev->speed -= m_accel * dt;	// Integrate velocity

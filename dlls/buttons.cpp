@@ -535,7 +535,8 @@ int	CBaseButton::ObjectCaps( void )
 {
 	return (CBaseToggle:: ObjectCaps() & ~FCAP_ACROSS_TRANSITION) |
 		(pev->takedamage?0:FCAP_IMPULSE_USE) |
-		(pev->spawnflags & SF_BUTTON_ONLYDIRECT?FCAP_ONLYDIRECT_USE:0);
+		(pev->spawnflags & SF_BUTTON_ONLYDIRECT?FCAP_ONLYDIRECT_USE:0) |
+		(m_hide_use?FCAP_HIDE_USE:0); // Wargon: Иконка юза не будет отображаться на этой энтити если m_hide_use = 1.
 }
 
 // CBaseButton
@@ -543,6 +544,9 @@ TYPEDESCRIPTION CBaseButton::m_SaveData[] =
 {
 	DEFINE_FIELD( CBaseButton, m_fStayPushed, FIELD_BOOLEAN ),
 	DEFINE_FIELD( CBaseButton, m_fRotating, FIELD_BOOLEAN ),
+
+	// Wargon: Сохранение m_hide_use.
+	DEFINE_FIELD( CBaseButton, m_hide_use, FIELD_INTEGER ),
 
 	DEFINE_FIELD( CBaseButton, m_sounds, FIELD_INTEGER ),
 	DEFINE_FIELD( CBaseButton, m_bLockedSound, FIELD_CHARACTER ),
@@ -686,7 +690,13 @@ void CBaseButton::KeyValue( KeyValueData *pkvd )
 		m_sounds = atoi( pkvd->szValue );
 		pkvd->fHandled = TRUE;
 	}
-	else 
+	// Wargon: hide_use используется для скрытия иконки юза.
+	else if (FStrEq(pkvd->szKeyName, "hide_use"))
+	{
+		m_hide_use = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else
 		CBaseToggle::KeyValue( pkvd );
 }
 
@@ -777,8 +787,8 @@ void CBaseButton::Spawn()
 	
 
 	//LRC
-	if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "z");
-	else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "a");
+	//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "z"); buz
+	//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "a");
 	
 	if( pev->speed == 0.0f )
 		pev->speed = 40.0f;
@@ -1101,8 +1111,8 @@ void CBaseButton::TriggerAndWait( void )
 
 	pev->frame = 1;			// use alternate textures
 	//LRC
-	if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a");
-	else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
+	//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "a"); buz
+	//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "z");
 
 	SUB_UseTargets( m_hActivator, USE_TOGGLE, 0 );
 	
@@ -1144,8 +1154,8 @@ void CBaseButton::ButtonReturn( void )
 	pev->frame = 0;			// use normal textures
 
 	//LRC
-	if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "z");
-	else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "a");
+	//if (m_iStyle >= 32) LIGHT_STYLE(m_iStyle, "z"); buz
+	//else if (m_iStyle <= -32) LIGHT_STYLE(-m_iStyle, "a");
 
 	if (pev->spawnflags & SF_BUTTON_DONTMOVE)
 	{

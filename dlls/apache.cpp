@@ -61,6 +61,9 @@ class CApache : public CBaseMonster
 	int  TakeDamage( entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType );
 	void TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir, TraceResult *ptr, int bitsDamageType );
 
+	// Wargon: Оверрайд релатионшипа вертолета. (1.1)
+	int IRelationship( CBaseEntity *pTarget );
+
 	int m_iRockets;
 	float m_flForce;
 	float m_flNextRocket;
@@ -190,6 +193,9 @@ void CApache::NullThink( void )
 
 void CApache::StartupUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
+	// Wargon: Фикс несбиваемости вертолета.
+	pev->spawnflags &= ~SF_MONSTER_INVINCIBLE;
+
 	SetThink( &CApache::HuntThink );
 	SetTouch( &CApache::FlyTouch );
 	SetNextThink( 0.1f );
@@ -209,6 +215,10 @@ void CApache::Killed( entvars_t *pevAttacker, int iGib )
 	SetNextThink( 0.1f );
 	pev->health = 0;
 	pev->takedamage = DAMAGE_NO;
+
+	// Wargon: Фикс несрабатывания триггера при смерти вертолета.
+	pev->deadflag = DEAD_DEAD;
+	FCheckAITrigger();
 
 	if( pev->spawnflags & SF_NOWRECKAGE )
 	{
@@ -479,7 +489,9 @@ void CApache::HuntThink( void )
 			if( m_flLastSeen < gpGlobals->time - 5.0f )
 				m_flPrevSeen = gpGlobals->time;
 			m_flLastSeen = gpGlobals->time;
-			m_posTarget = m_hEnemy->Center();
+
+			// Wargon: Фикс точки прицеливания.
+			m_posTarget = m_hEnemy->Center() + Vector( -16, 16, 64 );
 		}
 		else
 		{
@@ -554,6 +566,7 @@ void CApache::HuntThink( void )
 	if( ( m_iRockets % 2 ) == 1 )
 	{
 		FireRocket();
+		// ALERT(at_console, "FIRE FIRST\n");
 		m_flNextRocket = gpGlobals->time + 0.5f;
 		if( m_iRockets <= 0 )
 		{
@@ -574,18 +587,20 @@ void CApache::HuntThink( void )
 
 					UTIL_TraceLine( pev->origin, pev->origin + vecEst * 4096.0f, ignore_monsters, edict(), &tr );
 					if( (tr.vecEndPos - m_posTarget ).Length() < 512.0f )
+						//ALERT(at_console, "FIRE SECOND\n");
 						FireRocket();
 				}
 			}
-			else
+			/*else
 			{
 				TraceResult tr;
 
 				UTIL_TraceLine( pev->origin, pev->origin + vecEst * 4096.0f, dont_ignore_monsters, edict(), &tr );
 				// just fire when close
 				if( ( tr.vecEndPos - m_posTarget ).Length() < 512.0f )
+					ALERT(at_console, "FIRE THIRD\n");
 					FireRocket();
-			}
+			}*/
 		}
 	}
 }
@@ -933,6 +948,14 @@ void CApache::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector vecDir
 		// AddMultiDamage( pevAttacker, this, flDamage / 2.0f, bitsDamageType );
 		UTIL_Ricochet( ptr->vecEndPos, 2.0f );
 	}
+}
+
+// Wargon: Вертолет не считает альфовцев врагами. (1.1)
+int CApache::IRelationship ( CBaseEntity *pTarget )
+{
+	if (FClassnameIs(pTarget->pev, "monster_human_alpha"))
+		return R_NO;
+	return CBaseMonster::IRelationship(pTarget);
 }
 
 class CApacheHVR : public CGrenade

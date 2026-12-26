@@ -579,6 +579,9 @@ BOOL CBaseMonster::ExitScriptedSequence()
 		return FALSE;
 	}
 
+	// buz test
+	//ALERT(at_console, "in exit sequence, x is %f, y: %f, z: %f\n", pev->origin.x, pev->origin.y, pev->origin.z);
+
 	if( m_pCine )
 	{
 		m_pCine->CancelScript();
@@ -633,7 +636,10 @@ void ScriptEntityCancel( edict_t *pentCine )
 
 		if( pTarget )
 		{
+			//ALERT(at_console, "in scriptentitycancel, x is %f, y: %f, z: %f\n", pTarget->pev->origin.x, pTarget->pev->origin.y, pTarget->pev->origin.z);
+
 			// make sure their monster is actually playing a script
+			// CHECK NOW, MODIFY LATER
 			if( pTarget->m_MonsterState == MONSTERSTATE_SCRIPT || pTarget->m_IdealMonsterState == MONSTERSTATE_SCRIPT )
 			{
 				// tell them do die
@@ -650,7 +656,9 @@ void ScriptEntityCancel( edict_t *pentCine )
 // find all the cinematic entities with my targetname and stop them from playing
 void CCineMonster::CancelScript( void )
 {
+	// CHECK NOW, COMMENT LATER
 	ALERT( at_aiconsole, "Cancelling script: %s\n", STRING( m_iszPlay ) );
+	//ALERT(at_console, "in cancelling script, x is %f, y: %f, z: %f\n", m_hTargetEnt->pev->origin.x, m_hTargetEnt->pev->origin.y, m_hTargetEnt->pev->origin.z);
 
 	if( !pev->targetname )
 	{

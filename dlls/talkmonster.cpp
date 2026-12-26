@@ -48,6 +48,7 @@ TYPEDESCRIPTION	CTalkMonster::m_SaveData[] =
 	DEFINE_FIELD( CTalkMonster, m_flLastSaidSmelled, FIELD_TIME ),
 	DEFINE_FIELD( CTalkMonster, m_flStopTalkTime, FIELD_TIME ),
 	DEFINE_FIELD( CTalkMonster, m_hTalkTarget, FIELD_EHANDLE ),
+	DEFINE_FIELD( CTalkMonster, m_deathNoticed, FIELD_INTEGER ), // buz
 };
 
 IMPLEMENT_SAVERESTORE( CTalkMonster, CBaseMonster )
@@ -55,6 +56,9 @@ IMPLEMENT_SAVERESTORE( CTalkMonster, CBaseMonster )
 // array of friend names
 const char *CTalkMonster::m_szFriends[TLK_CFRIENDS] =
 {
+	"monster_human_alpha", // buz
+	"monster_alpha_pistol", // buz
+	"monster_human_military", // buz
 	"monster_barney",
 	"monster_scientist",
 	"monster_sitting_scientist",
@@ -71,7 +75,7 @@ Task_t tlIdleResponse[] =
 	{ TASK_TLK_RESPOND, 0.0f },	// Wait and then say my response
 	{ TASK_TLK_IDEALYAW, 0.0f },	// look at who I'm talking to
 	{ TASK_FACE_IDEAL, 0.0f }, 
-	{ TASK_SET_ACTIVITY, (float)ACT_SIGNAL3 },
+	//{ TASK_SET_ACTIVITY, (float)ACT_SIGNAL3 },
 	{ TASK_TLK_EYECONTACT, 0.0f },	// Wait until speaker is done
 };
 
@@ -93,7 +97,7 @@ Task_t tlIdleSpeak[] =
 	{ TASK_TLK_SPEAK, 0.0f },// question or remark
 	{ TASK_TLK_IDEALYAW, 0.0f },// look at who I'm talking to
 	{ TASK_FACE_IDEAL, 0.0f },
-	{ TASK_SET_ACTIVITY, (float)ACT_SIGNAL3	},
+	{ TASK_SET_ACTIVITY, (float)ACT_IDLE},//ACT_SIGNAL3	},
 	{ TASK_TLK_EYECONTACT, 0.0f },
 	{ TASK_WAIT_RANDOM, 0.5f },
 };
@@ -114,7 +118,7 @@ Schedule_t slIdleSpeak[] =
 
 Task_t	tlIdleSpeakWait[] =
 {
-	{ TASK_SET_ACTIVITY, (float)ACT_SIGNAL3 },// Stop and talk
+	{ TASK_SET_ACTIVITY, (float)ACT_IDLE},//ACT_SIGNAL3 },// Stop and talk
 	{ TASK_TLK_SPEAK, 0.0f },// question or remark
 	{ TASK_TLK_EYECONTACT, 0.0f },// 
 	{ TASK_WAIT, 2.0f },// wait - used when sci is in 'use' mode to keep head turned
@@ -136,7 +140,7 @@ Schedule_t slIdleSpeakWait[] =
 
 Task_t tlIdleHello[] =
 {
-	{ TASK_SET_ACTIVITY, (float)ACT_SIGNAL3 },// Stop and talk
+	{ TASK_SET_ACTIVITY, (float)ACT_IDLE},//ACT_SIGNAL3 },// Stop and talk
 	{ TASK_TLK_HELLO, 0.0f },// Try to say hello to player
 	{ TASK_TLK_EYECONTACT, 0.0f },
 	{ TASK_WAIT, 0.5f },// wait a bit
@@ -260,8 +264,8 @@ Task_t tlTlkIdleWatchClientStare[] =
 	{ TASK_TLK_CLIENT_STARE, 6.0f },
 	{ TASK_TLK_STARE, 0.0f },
 	{ TASK_TLK_IDEALYAW, 0.0f },// look at who I'm talking to
-	{ TASK_FACE_IDEAL, 0.0f }, 
-	{ TASK_SET_ACTIVITY, (float)ACT_SIGNAL3 },
+	{ TASK_FACE_IDEAL, 0.0f },
+	//{ TASK_SET_ACTIVITY, (float)ACT_SIGNAL3 },
 	{ TASK_TLK_EYECONTACT, 0.0f },
 };
 
@@ -314,7 +318,7 @@ Task_t	tlTlkIdleEyecontact[] =
 {
 	{ TASK_TLK_IDEALYAW, 0.0f },// look at who I'm talking to
 	{ TASK_FACE_IDEAL, 0.0f }, 
-	{ TASK_SET_ACTIVITY, (float)ACT_SIGNAL3 },
+	{ TASK_SET_ACTIVITY, (float)ACT_IDLE},//ACT_SIGNAL3 },
 	{ TASK_TLK_EYECONTACT, 0.0f },// Wait until speaker is done
 };
 
@@ -351,11 +355,11 @@ IMPLEMENT_CUSTOM_SCHEDULES( CTalkMonster, CBaseMonster )
 
 void CTalkMonster::SetActivity( Activity newActivity )
 {
-	if( newActivity == ACT_IDLE && IsTalking() )
+	/*if( newActivity == ACT_IDLE && IsTalking() )
 		newActivity = ACT_SIGNAL3;
 
 	if( newActivity == ACT_SIGNAL3 && ( LookupActivity( ACT_SIGNAL3 ) == ACTIVITY_NOT_AVAILABLE ) )
-		newActivity = ACT_IDLE;
+		newActivity = ACT_IDLE; */// buz: remove this signal shit
 
 	CBaseMonster::SetActivity( newActivity );
 }
@@ -602,10 +606,24 @@ void CTalkMonster::RunTask( Task_t *pTask )
 void CTalkMonster::Killed( entvars_t *pevAttacker, int iGib )
 {
 	// If a client killed me (unless I was already Barnacle'd), make everyone else mad/afraid of him
-	if( ( pevAttacker->flags & FL_CLIENT) && m_MonsterState != MONSTERSTATE_PRONE )
+	if( pevAttacker && m_MonsterState != MONSTERSTATE_PRONE )
 	{
-		AlertFriends();
-		LimitFollowers( CBaseEntity::Instance( pevAttacker ), 0 );
+		if (pevAttacker->flags & FL_CLIENT)
+		{
+			AlertFriends();
+			LimitFollowers( CBaseEntity::Instance( pevAttacker ), 0 );
+		}
+		else if (!m_deathNoticed)
+		{
+			// buz: make nearest friend talk about my death
+			m_deathNoticed = 1;
+			CBaseEntity *pFriend = FindNearestFriend(FALSE);
+			if (pFriend && pFriend->IsAlive())
+			{
+				CTalkMonster *pTalkMonster = (CTalkMonster *)pFriend;
+				pTalkMonster->TalkAboutDeadFriend(this);
+			}
+		}
 	}
 
 	m_hTargetEnt = 0;
@@ -810,6 +828,7 @@ void CTalkMonster::TalkInit( void )
 		m_szGrp[TLK_MORTAL]  = STRING(ALLOC_STRING(szBuf));
 	}
 
+	m_deathNoticed = 0; // buz
 	m_voicePitch = 100;
 }	
 //=========================================================
@@ -1154,7 +1173,8 @@ void CTalkMonster::PlayScriptedSentence( const char *pszSentence, float duration
 	if( !bConcurrent )
 		ShutUpFriends();
 
-	ClearConditions( bits_COND_CLIENT_PUSH );	// Forget about moving!  I've got something to say!
+	// buz - clear this shit
+	//ClearConditions( bits_COND_CLIENT_PUSH );	// Forget about moving!  I've got something to say!
 	m_useTime = gpGlobals->time + duration;
 	PlaySentence( pszSentence, duration, volume, attenuation );
 
@@ -1241,7 +1261,8 @@ Schedule_t *CTalkMonster::GetScheduleOfType( int Type )
 		else
 			return slIdleStand;
 	case SCHED_IDLE_STAND:
-		{	
+		{
+			//ALERT(at_console, "AAAA IDLE STAND!!!!\n");
 			// if never seen player, try to greet him
 			if( !FBitSet( m_bitsSaid, bit_saidHelloPlayer ) )
 			{
@@ -1366,14 +1387,17 @@ int CTalkMonster::IRelationship( CBaseEntity *pTarget )
 	return CBaseMonster::IRelationship( pTarget );
 }
 
-void CTalkMonster::StopFollowing( BOOL clearSchedule )
+void CTalkMonster::StopFollowing( BOOL clearSchedule, int speakSentence )
 {
 	if( IsFollowing() )
 	{
 		if( !( m_afMemory & bits_MEMORY_PROVOKED ) )
 		{
-			PlaySentence( m_szGrp[TLK_UNUSE], RANDOM_FLOAT( 2.8f, 3.2f ), VOL_NORM, ATTN_IDLE );
-			m_hTalkTarget = m_hTargetEnt;
+			if (speakSentence)
+			{
+				PlaySentence( m_szGrp[TLK_UNUSE], RANDOM_FLOAT( 2.8f, 3.2f ), VOL_NORM, ATTN_IDLE );
+				m_hTalkTarget = m_hTargetEnt;
+			}
 		}
 
 		if( m_movementGoal == MOVEGOAL_TARGETENT )
@@ -1386,7 +1410,7 @@ void CTalkMonster::StopFollowing( BOOL clearSchedule )
 	}
 }
 
-void CTalkMonster::StartFollowing( CBaseEntity *pLeader )
+void CTalkMonster::StartFollowing( CBaseEntity *pLeader, int speakSentence )
 {
 	if( m_pCine )
 		m_pCine->CancelScript();
@@ -1395,8 +1419,11 @@ void CTalkMonster::StartFollowing( CBaseEntity *pLeader )
 		m_IdealMonsterState = MONSTERSTATE_ALERT;
 
 	m_hTargetEnt = pLeader;
-	PlaySentence( m_szGrp[TLK_USE], RANDOM_FLOAT( 2.8f, 3.2f ), VOL_NORM, ATTN_IDLE );
-	m_hTalkTarget = m_hTargetEnt;
+	if (speakSentence) // buz
+	{
+		PlaySentence( m_szGrp[TLK_USE], RANDOM_FLOAT( 2.8f, 3.2f ), VOL_NORM, ATTN_IDLE );
+		m_hTalkTarget = m_hTargetEnt;
+	}
 	ClearConditions( bits_COND_CLIENT_PUSH );
 	ClearSchedule();
 }
@@ -1423,10 +1450,14 @@ BOOL CTalkMonster::CanFollow( void )
 void CTalkMonster::FollowerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
 	// Don't allow use during a scripted_sentence
-	if( m_useTime > gpGlobals->time )
+	if ( (m_useTime > gpGlobals->time) && useType == USE_SET )
 		return;
 
 	//ALERT(at_console,"Talkmonster was Used: ");
+
+	// buz: use types -
+	// player sends USE_SET when pushes +use, and following can be declined by flag or master.
+	// triggers sends USE_ON (start following), USE_OFF (stop), and USE_TOGGLE. Hlag and master are ignored
 
 	// CanFollow is now true if the monster could physically follow anyone
 	if ( pCaller != NULL && pCaller->IsPlayer() && CanFollow() )
@@ -1434,12 +1465,13 @@ void CTalkMonster::FollowerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, U
 		if ( !IsFollowing() )
 	{
 			// Pre-disaster followers can't be used unless they've got a master to override their behaviour...
-			if (IsLockedByMaster() || (pev->spawnflags & SF_MONSTER_PREDISASTER && !m_sMaster))
+			if (useType == USE_SET && (IsLockedByMaster() || (pev->spawnflags & SF_MONSTER_PREDISASTER && !m_sMaster)))
 		{
 				//ALERT(at_console,"Decline\n");
 			DeclineFollowing();
+			m_useTime = gpGlobals->time + 3;// buz
 		}
-			else
+			else if (useType != USE_OFF)
 		{
 			LimitFollowers( pCaller, 1 );
 
@@ -1451,13 +1483,24 @@ void CTalkMonster::FollowerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, U
 			else
 			{
 				StartFollowing( pCaller );
+				StartFollowing( pCaller, useType == USE_SET ); // buz: say sentence only if directly used by player
 				SetBits( m_bitsSaid, bit_saidHelloPlayer );	// Don't say hi after you've started following
 			}
 		}
 		}
 		else
 		{
-			StopFollowing( TRUE );
+			// buz: speak also decline sentence if player tries to stop blocked monster
+			if (useType == USE_SET && (IsLockedByMaster() || (pev->spawnflags & SF_MONSTER_PREDISASTER && !m_sMaster)))
+			{
+				//ALERT(at_console,"Decline\n");
+				DeclineFollowing();
+				m_useTime = gpGlobals->time + 3;// buz
+			}
+			else if (useType != USE_ON)
+			{
+				StopFollowing( TRUE, useType == USE_SET ); // buz: say sentence only if directly used by player
+			}
 		}
 	}
 }
