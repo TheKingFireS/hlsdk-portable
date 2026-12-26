@@ -226,6 +226,7 @@ void CGameRules::RefreshSkillData ( void )
 
 	// Crowbar whack
 	gSkillData.plrDmgCrowbar = GetSkillCvar( "sk_plr_crowbar" );
+	gSkillData.plrDmgCrowbarSec = GetSkillCvar( "sk_plr_crowbarsec"); // buz
 
 	// Glock Round
 	gSkillData.plrDmg9MM = GetSkillCvar( "sk_plr_9mm_bullet" );
@@ -265,10 +266,33 @@ void CGameRules::RefreshSkillData ( void )
 	// Tripmine
 	gSkillData.plrDmgTripmine = GetSkillCvar( "sk_plr_tripmine" );
 
+/////////
+// buz: paranoia weapons
+	gSkillData.plrDmgAps = GetSkillCvar( "sk_plr_aps");
+	gSkillData.plrDmgBarret = GetSkillCvar( "sk_plr_barret");
+	gSkillData.plrDmgAks = GetSkillCvar( "sk_plr_aks");
+	gSkillData.plrDmgAk47 = GetSkillCvar( "sk_plr_ak47");
+	gSkillData.plrDmgAsval = GetSkillCvar( "sk_plr_asval");
+	gSkillData.plrDmgRpk = GetSkillCvar( "sk_plr_rpk");
+	gSkillData.plrDmgGroza = GetSkillCvar( "sk_plr_groza");
+
 	// MONSTER WEAPONS
 	gSkillData.monDmg12MM = GetSkillCvar( "sk_12mm_bullet" );
 	gSkillData.monDmgMP5 = GetSkillCvar ("sk_9mmAR_bullet" );
 	gSkillData.monDmg9MM = GetSkillCvar( "sk_9mm_bullet" );
+	gSkillData.monDmgAK = GetSkillCvar( "sk_ak_bullet"); // buz
+	gSkillData.monDmgAsval = GetSkillCvar( "sk_asval_bullet"); // buz
+	gSkillData.monDmgGroza = GetSkillCvar( "sk_groza_bullet"); // buz
+	gSkillData.monTerDmgRPK = GetSkillCvar( "sk_ter_rpk_bullet"); // buz
+	gSkillData.monTerDmgAK = GetSkillCvar( "sk_ter_ak_bullet"); // buz
+	gSkillData.monDmgGlock = GetSkillCvar( "sk_glock_bullet"); // buz
+
+	gSkillData.MilDmgKick = GetSkillCvar( "sk_mil_kick"); // buz
+	gSkillData.milHealth = GetSkillCvar( "sk_mil_health"); // buz
+	gSkillData.alphaHealth = GetSkillCvar( "sk_alpha_health"); // buz
+	gSkillData.terrorHealth = GetSkillCvar( "sk_terror_health"); // buz
+	gSkillData.cloneHealth = GetSkillCvar( "sk_clone_health"); // buz
+	gSkillData.cloneHealthHeavy = GetSkillCvar( "sk_clone_health_heavy"); // buz
 
 	// MONSTER HORNET
 	gSkillData.monDmgHornet = GetSkillCvar( "sk_hornet_dmg" );
@@ -286,6 +310,8 @@ void CGameRules::RefreshSkillData ( void )
 	gSkillData.batteryCapacity = GetSkillCvar( "sk_battery" );
 	gSkillData.healthchargerCapacity = GetSkillCvar ( "sk_healthcharger" );
 	gSkillData.healthkitCapacity = GetSkillCvar ( "sk_healthkit" );
+	gSkillData.bighealthkitCapacity = GetSkillCvar ( "sk_bighealthkit" ); // buz
+	gSkillData.painkillerCapacity = GetSkillCvar ( "sk_painkiller" ); // buz
 	gSkillData.scientistHeal = GetSkillCvar ( "sk_scientist_heal" );
 
 	// monster damage adj
@@ -302,9 +328,19 @@ void CGameRules::RefreshSkillData ( void )
 	gSkillData.plrLeg = GetSkillCvar( "sk_player_leg" );
 	gSkillData.plrArm = GetSkillCvar( "sk_player_arm" );
 
+	// Wargon: Множители дамаги для monster_zombie. (1.1)
+	gSkillData.zomHead = GetSkillCvar( "sk_zombie_head" );
+	gSkillData.zomChest = GetSkillCvar( "sk_zombie_chest" );
+	gSkillData.zomStomach = GetSkillCvar( "sk_zombie_stomach" );
+	gSkillData.zomLeg = GetSkillCvar( "sk_zombie_leg" );
+	gSkillData.zomArm = GetSkillCvar( "sk_zombie_arm" );
+
 	// buz: maxspeeds
 	gSkillData.plrPrimaryMaxSpeed = GetSkillCvar( "sk_primary_speed" );
 	gSkillData.plrSecondaryMaxSpeed = GetSkillCvar( "sk_secondary_speed" );
+
+	// Wargon: Патроны из мертвых вражин. (1.1)
+	gSkillData.maxDeadEnemyAmmo = GetSkillCvar( "sk_dead_enemy_ammo" );
 }
 
 void CGameRules::ClientUserInfoChanged( CBasePlayer *pPlayer, char *infobuffer )
