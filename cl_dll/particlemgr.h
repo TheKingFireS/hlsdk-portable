@@ -10,7 +10,7 @@ public:
 				~ParticleSystemManager( void );
 	void		AddSystem( ParticleSystem* );
 	ParticleSystem *FindSystem( cl_entity_t* pEntity );
-	void		UpdateSystems( float frametime );//, int sky); CHECK NOW, MODIFY LATER
+	void		UpdateSystems( float frametime, int sky );
 	void		ClearSystems( void );
 	void		SortSystems( void );
 //	void		DeleteSystem( ParticleSystem* );
@@ -21,5 +21,5 @@ public:
 	//ParticleSystem* systemio;
 };
 
-extern ParticleSystemManager* g_pParticleSystems;
-//extern ParticleSystemManager	g_pParticleSystems; // buz CHECK NOW, MODIFY LATER
+//extern ParticleSystemManager* g_pParticleSystems;
+extern ParticleSystemManager	g_pParticleSystems; // buz

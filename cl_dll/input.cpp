@@ -788,6 +788,8 @@ if active == 1 then we are 1) not playing back demos ( where our commands are ig
 2 ) we have finished signing on to server
 ================
 */
+extern float	gLightLevel;
+
 void DLLEXPORT CL_CreateMove( float frametime, struct usercmd_s *cmd, int active )
 {
 	//float spd;
@@ -883,6 +885,30 @@ void DLLEXPORT CL_CreateMove( float frametime, struct usercmd_s *cmd, int active
 	gEngfuncs.GetViewAngles( (float *)viewangles );
 	// Set current view angles.
 
+// buz: in spec tank mode check for bounds
+//	gEngfuncs.Con_Printf("pitch: %f, yaw: %f\n", viewangles[PITCH], viewangles[YAW]);
+	if (gHUD.m_SpecTank_on)
+	{
+	// check yaw
+		float ofs = viewangles[YAW] - gHUD.m_SpecTank_defYaw;
+		if (ofs > 180) ofs -= 360;
+		else if (ofs < -180) ofs += 360;
+
+		if (ofs < -gHUD.m_SpecTank_coneHor)
+			viewangles[YAW] = gHUD.m_SpecTank_defYaw - gHUD.m_SpecTank_coneHor;
+		else if (ofs > gHUD.m_SpecTank_coneHor)
+			viewangles[YAW] = gHUD.m_SpecTank_defYaw + gHUD.m_SpecTank_coneHor;
+	
+	// check pitch
+		if (viewangles[PITCH] > gHUD.m_SpecTank_coneVer)
+			viewangles[PITCH] = gHUD.m_SpecTank_coneVer;
+		else if (viewangles[PITCH] < -gHUD.m_SpecTank_coneVer)
+			viewangles[PITCH] = -gHUD.m_SpecTank_coneVer;
+
+		// всем спасибо, все свободны
+		gEngfuncs.SetViewAngles( (float *)viewangles );
+	}
+
 	if( g_iAlive )
 	{
 		VectorCopy( viewangles, cmd->viewangles );
@@ -893,6 +919,9 @@ void DLLEXPORT CL_CreateMove( float frametime, struct usercmd_s *cmd, int active
 		VectorCopy( oldangles, cmd->viewangles );
 	}
 
+	// buz: HACK - send our light level in roll angle
+	//  because cmd->lightlevel is buggy thing
+	cmd->viewangles[ROLL] = gLightLevel;
 }
 
 /*

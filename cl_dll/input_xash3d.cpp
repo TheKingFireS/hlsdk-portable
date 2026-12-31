@@ -193,6 +193,21 @@ void FWGSInput::IN_Move( float frametime, usercmd_t *cmd )
 	float mouse_sensitivity = gHUD.GetSensitivity() != 0 ? gHUD.GetSensitivity() : IN_GetMouseSensitivity();
 	rel_yaw *= mouse_sensitivity;
 	rel_pitch *= mouse_sensitivity;
+
+	// buz: slower turning when in sniper mode
+	if( gHUD.m_iFOV < 90 )
+	{
+		rel_yaw *= 0.5f;
+		rel_pitch *= 0.5f;
+	}
+
+	// buz: remove turning if DEAD!
+	if( CL_IsDead() )
+	{
+		rel_yaw = 0;
+		rel_pitch = 0;
+	}
+
 	viewangles[YAW] += rel_yaw;
 	if( fLadder )
 	{

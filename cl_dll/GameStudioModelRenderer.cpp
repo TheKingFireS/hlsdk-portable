@@ -25,6 +25,8 @@
 #include "StudioModelRenderer.h"
 #include "GameStudioModelRenderer.h"
 
+#include "gl_renderer.h"
+
 //
 // Override the StudioModelRender virtual member functions here to implement custom bone
 // setup, blending, etc.
@@ -57,6 +59,7 @@ R_StudioDrawPlayer
 */
 int R_StudioDrawPlayer( int flags, entity_state_t *pplayer )
 {
+	RendererDrawNormal(); // buz: make shure that world draws before any studiomodel
 	return g_StudioRenderer.StudioDrawPlayer( flags, pplayer );
 }
 
@@ -68,6 +71,8 @@ R_StudioDrawModel
 */
 int R_StudioDrawModel( int flags )
 {
+	if (IEngineStudio.GetCurrentEntity() != IEngineStudio.GetViewEntity())
+		RendererDrawNormal(); // buz: make shure that world draws before any studiomodel
 	return g_StudioRenderer.StudioDrawModel( flags );
 }
 
@@ -113,4 +118,14 @@ extern "C" int DLLEXPORT HUD_GetStudioModelInterface( int version, struct r_stud
 
 	// Success
 	return 1;
+}
+
+void ExtDrawShield( void ) // buz test
+{
+	g_StudioRenderer.StudioDrawHeadShield( );
+}
+
+void DrawCustomEntModel(cl_entity_t *ent, int amb, int shade) // buz
+{
+	g_StudioRenderer.StudioDrawCustomEntity(ent, amb, shade);
 }

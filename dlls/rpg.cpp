@@ -22,9 +22,76 @@
 #include "nodes.h"
 #include "player.h"
 #include "gamerules.h"
+#include "paranoia_wpn.h" // Wargon
 
-enum rpg_e
+class CRpg : public CBaseToggleWeapon // Wargon: Было CBasePlayerWeapon.
 {
+public:
+
+#ifndef CLIENT_DLL
+	int		Save( CSave &save );
+	int		Restore( CRestore &restore );
+	static	TYPEDESCRIPTION m_SaveData[];
+#endif
+
+	void Spawn( void );
+	void Precache( void );
+	void Reload( void );
+	int iItemSlot( void ) { return 4; }
+	int GetItemInfo(ItemInfo *p);
+	int AddToPlayer( CBasePlayer *pPlayer );
+
+	BOOL Deploy( void );
+	BOOL CanHolster( void );
+	void Holster( int skiplocal = 0 );
+
+	void PrimaryAttack( void );
+	void SecondaryAttack( void );
+	void WeaponIdle( void );
+
+	void UpdateSpot( void );
+	BOOL ShouldWeaponIdle( void ) { return TRUE; };
+
+	CLaserSpot *m_pSpot;
+	int m_fSpotActive;
+	int m_cActiveRockets;// how many missiles in flight from this launcher right now?
+
+	virtual BOOL UseDecrement( void )
+	{ 
+#if defined( CLIENT_WEAPONS )
+		return TRUE;
+#else
+		return FALSE;
+#endif
+	}
+
+private:
+	unsigned short m_usRpg;
+};
+
+class CRpgRocket : public CGrenade
+{
+public:
+	int		Save( CSave &save );
+	int		Restore( CRestore &restore );
+	static	TYPEDESCRIPTION m_SaveData[];
+	void Spawn( void );
+	void Precache( void );
+	void EXPORT FollowThink( void );
+	void EXPORT IgniteThink( void );
+	void EXPORT RocketTouch( CBaseEntity *pOther );
+	static CRpgRocket *CreateRpgRocket( Vector vecOrigin, Vector vecAngles, CBaseEntity *pOwner, CRpg *pLauncher );
+	void Explode( TraceResult *pTrace, int bitsDamageType );
+	CRpg *GetLauncher( void );
+
+	int m_iTrail;
+	int m_iFireTrail; // Wargon: переменная для огненного следа у ракет.
+	float m_flIgniteTime;
+	EHANDLE m_hLauncher; // handle back to the launcher that fired me.
+};
+// Wargon: Объявления CRpg и CRpgRocket перемещены из weapons.h.
+
+enum rpg_e {
 	RPG_IDLE = 0,
 	RPG_FIDGET,
 	RPG_RELOAD,		// to reload
@@ -39,7 +106,17 @@ enum rpg_e
 
 LINK_ENTITY_TO_CLASS( weapon_rpg, CRpg )
 
-#if !CLIENT_DLL
+#ifndef CLIENT_DLL
+// Wargon: SaveData перемещен из weapons.cpp.
+TYPEDESCRIPTION	CRpg::m_SaveData[] = 
+{
+	DEFINE_FIELD( CRpg, m_fSpotActive, FIELD_INTEGER ),
+	DEFINE_FIELD( CRpg, m_cActiveRockets, FIELD_INTEGER ),
+};
+IMPLEMENT_SAVERESTORE( CRpg, CBaseToggleWeapon );
+#endif
+
+#ifndef CLIENT_DLL
 
 LINK_ENTITY_TO_CLASS( laser_spot, CLaserSpot )
 
@@ -115,6 +192,14 @@ void CLaserSpot::Precache( void )
 }
 
 LINK_ENTITY_TO_CLASS( rpg_rocket, CRpgRocket )
+
+// Wargon: SaveData перемещен из weapons.cpp.
+TYPEDESCRIPTION	CRpgRocket::m_SaveData[] = 
+{
+	DEFINE_FIELD( CRpgRocket, m_flIgniteTime, FIELD_TIME ),
+	DEFINE_FIELD( CRpgRocket, m_hLauncher, FIELD_EHANDLE ),
+};
+IMPLEMENT_SAVERESTORE( CRpgRocket, CGrenade );
 
 //=========================================================
 //=========================================================
@@ -203,6 +288,7 @@ void CRpgRocket::Precache( void )
 {
 	PRECACHE_MODEL( "models/rpgrocket.mdl" );
 	m_iTrail = PRECACHE_MODEL( "sprites/smoke.spr" );
+	m_iFireTrail = PRECACHE_MODEL( "sprites/muz3.spr" ); // Wargon: Спрайт для огненного следа у ракет.
 	PRECACHE_SOUND( "weapons/rocket1.wav" );
 }
 
@@ -233,7 +319,7 @@ void CRpgRocket::IgniteThink( void )
 
 	// set to follow laser spot
 	SetThink( &CRpgRocket::FollowThink );
-	SetNextThink( 0.1f );
+	SetNextThink( 0.02f );
 }
 
 void CRpgRocket::FollowThink( void )
@@ -318,7 +404,18 @@ void CRpgRocket::FollowThink( void )
 	if( UTIL_PointContents( pev->origin ) == CONTENTS_SKY )
 		Detonate();
 
-	SetNextThink( 0.1f );
+	// Wargon: Непонятно, почему у ракет не рисуется glow-спрайт. Исправил положение, сделав свой огонь для ракеты через мессагу.
+	MESSAGE_BEGIN( MSG_PVS, SVC_TEMPENTITY, pev->origin );
+		WRITE_BYTE( TE_SPRITE );
+		WRITE_COORD( pev->origin.x );
+		WRITE_COORD( pev->origin.y );
+		WRITE_COORD( pev->origin.z );
+		WRITE_SHORT( m_iFireTrail );
+		WRITE_BYTE( 6 );
+		WRITE_BYTE( 255 );
+	MESSAGE_END();
+
+	SetNextThink( 0.02f );
 }
 #endif
 
@@ -370,7 +467,7 @@ void CRpg::Spawn()
 	m_iId = WEAPON_RPG;
 
 	SET_MODEL( ENT( pev ), "models/w_rpg.mdl" );
-	m_fSpotActive = 1;
+	m_fSpotActive = 0; // Wargon: Лазерный целеуказатель выключен.
 
 #if CLIENT_DLL
 	if( bIsMultiplayer() )
@@ -414,8 +511,9 @@ int CRpg::GetItemInfo( ItemInfo *p )
 	p->pszAmmo2 = NULL;
 	p->iMaxAmmo2 = -1;
 	p->iMaxClip = RPG_MAX_CLIP;
-	p->iSlot = 3;
-	p->iPosition = 0;
+	// Wargon: Другой слот и позиция.
+	p->iSlot = 4;
+	p->iPosition = 1;
 	p->iId = m_iId = WEAPON_RPG;
 	p->iFlags = ITEM_FLAG_NOAUTOSWITCHTO;
 	p->iWeight = RPG_WEIGHT;
@@ -487,6 +585,12 @@ void CRpg::PrimaryAttack()
 		UTIL_MakeVectors( m_pPlayer->pev->v_angle );
 		Vector vecSrc = m_pPlayer->GetGunPosition() + gpGlobals->v_forward * 16.0f + gpGlobals->v_right * 8.0f + gpGlobals->v_up * -8.0f;
 
+		// Wargon: Добавлено для правильной работы прицела.
+		Vector vecAiming = m_pPlayer->GetAutoaimVector( AUTOAIM_5DEGREES );
+		float spread = ExpandSpread( m_pMySpread->sec_expand );
+		EqualizeSpread( &spread, m_pMySpread->sec_equalize );
+		Vector vecSpread = AdvanceSpread( m_pMySpread->sec_minspread, m_pMySpread->sec_addspread, spread);
+		
 		CRpgRocket *pRocket = CRpgRocket::CreateRpgRocket( vecSrc, m_pPlayer->pev->v_angle, m_pPlayer, this );
 
 		UTIL_MakeVectors( m_pPlayer->pev->v_angle );// RpgRocket::Create stomps on globals, so remake.
@@ -503,6 +607,9 @@ void CRpg::PrimaryAttack()
 	flags = 0;
 #endif
 		PLAYBACK_EVENT( flags, m_pPlayer->edict(), m_usRpg );
+
+		// Wargon: Добавлено для правильной работы прицела.
+		DefSecPunch();
 
 		m_iClip--; 
 
@@ -521,7 +628,9 @@ void CRpg::PrimaryAttack()
 
 void CRpg::SecondaryAttack()
 {
-	m_fSpotActive = !m_fSpotActive;
+// LTD can't be turned on by using secondary attack.
+/*
+	m_fSpotActive = ! m_fSpotActive;
 
 #if !CLIENT_DLL
 	if( !m_fSpotActive && m_pSpot )
@@ -531,6 +640,7 @@ void CRpg::SecondaryAttack()
 	}
 #endif
 	m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.2f;
+*/
 }
 
 void CRpg::WeaponIdle( void )
@@ -616,9 +726,9 @@ class CRpgAmmo : public CBasePlayerAmmo
 	}
 	BOOL AddAmmo( CBaseEntity *pOther ) 
 	{ 
-		int iGive;
-#if CLIENT_DLL
-	if( bIsMultiplayer() )
+/*		int iGive;
+#ifdef CLIENT_DLL
+	if ( bIsMultiplayer() )
 #else
 	if( g_pGameRules->IsMultiplayer() )
 #endif
@@ -630,8 +740,8 @@ class CRpgAmmo : public CBasePlayerAmmo
 		{
 			iGive = AMMO_RPGCLIP_GIVE;
 		}
-
-		if( pOther->GiveAmmo( iGive, "rockets", ROCKET_MAX_CARRY ) != -1 )
+*/
+		if( pOther->GiveAmmo( 5, "rockets", ROCKET_MAX_CARRY ) != -1 )
 		{
 			EMIT_SOUND( ENT( pev ), CHAN_ITEM, "items/9mmclip1.wav", 1, ATTN_NORM );
 			return TRUE;

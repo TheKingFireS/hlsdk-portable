@@ -744,6 +744,15 @@ void CScientist::TalkInit()
 {
 	CTalkMonster::TalkInit();
 
+	// scientist will try to talk to friends in this order:
+
+	m_szFriends[0] = "monster_scientist";
+	m_szFriends[1] = "monster_sitting_scientist";
+	m_szFriends[2] = "monster_barney";
+	m_szFriends[3] = "monster_human_military"; // buz
+	m_szFriends[4] = "monster_human_alpha"; // buz
+	m_szFriends[5] = "monster_alpha_pistol"; // buz
+
 	// scientists speach group names (group names are in sentences.txt)
 
 	if (!m_iszSpeakAs)
@@ -875,16 +884,13 @@ void CScientist::Killed( entvars_t *pevAttacker, int iGib )
 
 void CScientist::SetActivity( Activity newActivity )
 {
-	// is this correct way?
-	int iSequence;
-
 	// buz
 	/*if ((newActivity == ACT_WALK) && m_iUseAlertAnims)
 		newActivity = ACT_WALK_SCARED;
 	else if ((newActivity == ACT_RUN) && m_iUseAlertAnims)
 		newActivity = ACT_RUN_SCARED;*/
 
-	iSequence = LookupActivity( newActivity );
+	int	iSequence = LookupActivity( newActivity );
 
 	// Set to the desired anim, or default anim if the desired is not present
 	if( iSequence == ACTIVITY_NOT_AVAILABLE )

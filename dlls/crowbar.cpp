@@ -21,29 +21,23 @@
 #include "nodes.h"
 #include "player.h"
 #include "gamerules.h"
+#include "decals.h"
 
 #define	CROWBAR_BODYHIT_VOLUME 128
 #define	CROWBAR_WALLHIT_VOLUME 512
 
-LINK_ENTITY_TO_CLASS( weapon_crowbar, CCrowbar )
+LINK_ENTITY_TO_CLASS( weapon_crowbar, CCrowbar );
+LINK_ENTITY_TO_CLASS( weapon_knife, CCrowbar );
 
+// Wargon: Изменено после правки анимаций и эвентов в модели. (1.2)
 enum crowbar_e
 {
 	CROWBAR_IDLE = 0,
-	CROWBAR_DRAW,
-	CROWBAR_HOLSTER,
 	CROWBAR_ATTACK1HIT,
-	CROWBAR_ATTACK1MISS,
-	CROWBAR_ATTACK2MISS,
 	CROWBAR_ATTACK2HIT,
-	CROWBAR_ATTACK3MISS,
-#if !CROWBAR_IDLE_ANIM	
-	CROWBAR_ATTACK3HIT
-#else
-	CROWBAR_ATTACK3HIT,
-	CROWBAR_IDLE2,
-	CROWBAR_IDLE3
-#endif
+	CROWBAR_SEC,
+	CROWBAR_SECMISS,
+	CROWBAR_DRAW
 };
 
 void CCrowbar::Spawn()
@@ -68,7 +62,10 @@ void CCrowbar::Precache( void )
 	PRECACHE_SOUND( "weapons/cbar_hitbod3.wav" );
 	PRECACHE_SOUND( "weapons/cbar_miss1.wav" );
 
-	m_usCrowbar = PRECACHE_EVENT( 1, "events/crowbar.sc" );
+	// Wargon: Звук попадания вторичной атакой. (1.2)
+	PRECACHE_SOUND("weapons/knife_stab.wav");
+
+	//m_usCrowbar = PRECACHE_EVENT( 1, "events/crowbar.sc" );
 }
 
 int CCrowbar::GetItemInfo( ItemInfo *p )
@@ -106,7 +103,7 @@ BOOL CCrowbar::Deploy()
 void CCrowbar::Holster( int skiplocal /* = 0 */ )
 {
 	m_pPlayer->m_flNextAttack = UTIL_WeaponTimeBase() + 0.5f;
-	SendWeaponAnim( CROWBAR_HOLSTER );
+	SendWeaponAnim( CROWBAR_IDLE );
 }
 
 void FindHullIntersection( const Vector &vecSrc, TraceResult &tr, float *mins, float *maxs, edict_t *pEntity )
@@ -155,26 +152,33 @@ void FindHullIntersection( const Vector &vecSrc, TraceResult &tr, float *mins, f
 
 void CCrowbar::PrimaryAttack()
 {
-	if( !Swing( 1 ) )
+	Swing(0);
+	/*if( !Swing( 1 ) )
 	{
-#if !CLIENT_DLL
 		SetThink( &CCrowbar::SwingAgain );
 		SetNextThink( 0.1f );
-#endif
-	}
+	}*/
+}
+
+void CCrowbar::SecondaryAttack()
+{
+	Swing(1);
 }
 
 void CCrowbar::Smack()
 {
+	if (gDecals[DECAL_KNIFE1].index != -1 && gDecals[DECAL_KNIFE2].index != -1)
+		UTIL_DecalTrace( &m_trHit, DECAL_KNIFE1 + m_iSwing );
+	else
+		DecalGunshot( &m_trHit, BULLET_PLAYER_CROWBAR );
+}
+
+void CCrowbar::SmackNormal()
+{
 	DecalGunshot( &m_trHit, BULLET_PLAYER_CROWBAR );
 }
 
-void CCrowbar::SwingAgain( void )
-{
-	Swing( 0 );
-}
-
-int CCrowbar::Swing( int fFirst )
+int CCrowbar::Swing( int iSecondary )
 {
 	int fDidHit = FALSE;
 
@@ -186,7 +190,6 @@ int CCrowbar::Swing( int fFirst )
 
 	UTIL_TraceLine( vecSrc, vecEnd, dont_ignore_monsters, ENT( m_pPlayer->pev ), &tr );
 
-#if !CLIENT_DLL
 	if( tr.flFraction >= 1.0f )
 	{
 		UTIL_TraceHull( vecSrc, vecEnd, dont_ignore_monsters, head_hull, ENT( m_pPlayer->pev ), &tr );
@@ -200,30 +203,49 @@ int CCrowbar::Swing( int fFirst )
 			vecEnd = tr.vecEndPos;	// This is the point on the actual surface (the hull could have hit space)
 		}
 	}
-#endif
-	if( fFirst )
-	{
-		PLAYBACK_EVENT_FULL( FEV_NOTHOST, m_pPlayer->edict(), m_usCrowbar, 
-		0.0f, g_vecZero, g_vecZero, 0, 0, 0,
-		0, 0, 0 );
-	}
+
+/*	PLAYBACK_EVENT_FULL( FEV_NOTHOST, m_pPlayer->edict(), m_usCrowbar, 
+	0.0f, (float *)&g_vecZero, (float *)&g_vecZero, 0, 0, 0,
+	0.0, 0, 0.0 );*/
+
 
 	if( tr.flFraction >= 1.0f )
 	{
-		if( fFirst )
-		{
-			// miss
-			m_flNextPrimaryAttack = GetNextAttackDelay( 0.5 );
-#if CROWBAR_IDLE_ANIM
-			m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + UTIL_SharedRandomFloat( m_pPlayer->random_seed, 10, 15 );
-#endif
+		//if( fFirst )
+		//{
+			EMIT_SOUND(ENT( m_pPlayer->pev), CHAN_ITEM, "weapons/cbar_miss1.wav", 1, ATTN_NORM ); // buz
+
 			// player "shoot" animation
 			m_pPlayer->SetAnimation( PLAYER_ATTACK1 );
-		}
+			
+			// buz: наверное, код фомки писался вальвовцами в состоянии бреда.. просто скопирую, и не буду парить мозг
+			if (iSecondary)
+			{
+				SendWeaponAnim( CROWBAR_SECMISS );
+				m_pPlayer->ViewPunch(-4, 0, 0);
+				m_flNextPrimaryAttack = m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.6;
+			}
+			else
+			{
+				m_flNextPrimaryAttack = m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.5;
+				if (m_iSwing == 0)
+				{
+					SendWeaponAnim( CROWBAR_ATTACK1HIT );
+					m_pPlayer->ViewPunch(0.5, -0.5, 0);
+					m_iSwing = 1;
+				}
+				else
+				{
+					SendWeaponAnim( CROWBAR_ATTACK2HIT );
+					m_pPlayer->ViewPunch(0.5, 0.5, 0);
+					m_iSwing = 0;
+				}
+			}
+	//	}
 	}
 	else
 	{
-		switch( ( ( m_iSwing++ ) % 2 ) + 1 )
+		/*switch( ( ( m_iSwing++ ) % 2 ) + 1 )
 		{
 		case 0:
 			SendWeaponAnim( CROWBAR_ATTACK1HIT );
@@ -234,15 +256,56 @@ int CCrowbar::Swing( int fFirst )
 		case 2:
 			SendWeaponAnim( CROWBAR_ATTACK3HIT );
 			break;
+		}*/
+
+		if (iSecondary)
+		{
+			SendWeaponAnim( CROWBAR_SEC );
+			m_pPlayer->ViewPunch(-4, 0, 0);
+		}
+		else
+		{
+			if (m_iSwing == 0)
+			{
+				SendWeaponAnim( CROWBAR_ATTACK1HIT );
+				m_pPlayer->ViewPunch(2.5, -2.5, 0);
+				m_iSwing = 1;
+			}
+			else
+			{
+				SendWeaponAnim( CROWBAR_ATTACK2HIT );
+				m_pPlayer->ViewPunch(0.5, 2.5, 0);
+				m_iSwing = 0;
+			}
 		}
 
 		// player "shoot" animation
 		m_pPlayer->SetAnimation( PLAYER_ATTACK1 );
 
-#if !CLIENT_DLL
 		// hit
 		fDidHit = TRUE;
-		CBaseEntity *pEntity = CBaseEntity::Instance( tr.pHit );
+		CBaseEntity *pEntity = CBaseEntity::Instance(tr.pHit);
+
+		ClearMultiDamage( );
+
+	/*	if ( (m_flNextPrimaryAttack + 1 < UTIL_WeaponTimeBase() ) || g_pGameRules->IsMultiplayer() )
+		{
+			// first swing does full damage
+			pEntity->TraceAttack(m_pPlayer->pev, gSkillData.plrDmgCrowbar, gpGlobals->v_forward, &tr, DMG_CLUB ); 
+		}
+		else
+		{
+			// subsequent swings do half
+			pEntity->TraceAttack(m_pPlayer->pev, gSkillData.plrDmgCrowbar / 2, gpGlobals->v_forward, &tr, DMG_CLUB ); 
+		}*/	
+
+		// Wargon: Исправлено гибание ножем.
+		if (iSecondary)
+			pEntity->TraceAttack(m_pPlayer->pev, gSkillData.plrDmgCrowbarSec, gpGlobals->v_forward, &tr, DMG_CLUB | DMG_NEVERGIB ); // buz
+		else
+			pEntity->TraceAttack(m_pPlayer->pev, gSkillData.plrDmgCrowbar, gpGlobals->v_forward, &tr, DMG_CLUB | DMG_NEVERGIB ); // buz
+
+		ApplyMultiDamage( m_pPlayer->pev, m_pPlayer->pev );
 
 		// play thwack, smack, or dong sound
                 float flVol = 1.0f;
@@ -250,49 +313,34 @@ int CCrowbar::Swing( int fFirst )
 
 		if( pEntity )
 		{
-			ClearMultiDamage();
-			// If building with the clientside weapon prediction system,
-			// UTIL_WeaponTimeBase() is always 0 and m_flNextPrimaryAttack is >= -1.0f, thus making
-			// m_flNextPrimaryAttack + 1 < UTIL_WeaponTimeBase() always evaluate to false.
-#if CLIENT_WEAPONS
-			if( ( m_flNextPrimaryAttack + 1.0f == UTIL_WeaponTimeBase() ) || g_pGameRules->IsMultiplayer() )
-#else
-			if( ( m_flNextPrimaryAttack + 1.0f < UTIL_WeaponTimeBase() ) || g_pGameRules->IsMultiplayer() )
-#endif
+			if ( pEntity->Classify() != CLASS_NONE && pEntity->Classify() != CLASS_MACHINE )
 			{
-				// first swing does full damage
-				pEntity->TraceAttack( m_pPlayer->pev, gSkillData.plrDmgCrowbar, gpGlobals->v_forward, &tr, DMG_CLUB );
-			}
-			else
-			{
-				// subsequent swings do half
-				pEntity->TraceAttack( m_pPlayer->pev, gSkillData.plrDmgCrowbar / 2, gpGlobals->v_forward, &tr, DMG_CLUB );
-			}
-			ApplyMultiDamage( m_pPlayer->pev, m_pPlayer->pev );
-
-			if( pEntity->Classify() != CLASS_NONE && pEntity->Classify() != CLASS_MACHINE )
-			{
-				// play thwack or smack sound
-				switch( RANDOM_LONG( 0, 2 ) )
+				// Wargon: Звук попадания вторичной атакой теперь воспроизводится из кода, а не из эвента в модели. (1.2)
+				if (iSecondary)
 				{
-				case 0:
-					EMIT_SOUND( ENT( m_pPlayer->pev ), CHAN_ITEM, "weapons/cbar_hitbod1.wav", 1.0f, ATTN_NORM );
-					break;
-				case 1:
-					EMIT_SOUND( ENT( m_pPlayer->pev ), CHAN_ITEM, "weapons/cbar_hitbod2.wav", 1.0f, ATTN_NORM );
-					break;
-				case 2:
-					EMIT_SOUND( ENT( m_pPlayer->pev ), CHAN_ITEM, "weapons/cbar_hitbod3.wav", 1.0f, ATTN_NORM );
-					break;
+					EMIT_SOUND(ENT(m_pPlayer->pev), CHAN_ITEM, "weapons/knife_stab.wav", 1, ATTN_NORM);
+				}
+				else
+				{
+					switch( RANDOM_LONG(0,2) )
+					{
+					case 0:
+						EMIT_SOUND( ENT( m_pPlayer->pev ), CHAN_ITEM, "weapons/cbar_hitbod1.wav", 1.0f, ATTN_NORM );
+						break;
+					case 1:
+						EMIT_SOUND( ENT( m_pPlayer->pev ), CHAN_ITEM, "weapons/cbar_hitbod2.wav", 1.0f, ATTN_NORM );
+						break;
+					case 2:
+						EMIT_SOUND( ENT( m_pPlayer->pev ), CHAN_ITEM, "weapons/cbar_hitbod3.wav", 1.0f, ATTN_NORM );
+						break;
+					}
 				}
 
 				m_pPlayer->m_iWeaponVolume = CROWBAR_BODYHIT_VOLUME;
 
 				if( !pEntity->IsAlive() )
 				{
-#if CROWBAR_FIX_RAPID_CROWBAR
-					m_flNextPrimaryAttack = GetNextAttackDelay(0.25);
-#endif
+					m_flNextPrimaryAttack = m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.37f; //LRC: corrected half-life bug
 					return TRUE;
 				}
 				else
@@ -332,49 +380,20 @@ int CCrowbar::Swing( int fFirst )
 			m_trHit = tr;
 		}
 
-		m_pPlayer->m_iWeaponVolume = (int)( flVol * CROWBAR_WALLHIT_VOLUME );
+		m_pPlayer->m_iWeaponVolume = flVol * CROWBAR_WALLHIT_VOLUME;
 
-		SetThink( &CCrowbar::Smack );
-		SetNextThink( 0.2f );
-#endif
-#if CROWBAR_DELAY_FIX
-		m_flNextPrimaryAttack = UTIL_WeaponTimeBase() + 0.25f;
-#else
-		m_flNextPrimaryAttack = GetNextAttackDelay( 0.25f );
-#endif
-	}
-#if CROWBAR_IDLE_ANIM
-	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + UTIL_SharedRandomFloat( m_pPlayer->random_seed, 10, 15 );
-#endif
-	return fDidHit;
-}
-
-#if CROWBAR_IDLE_ANIM
-void CCrowbar::WeaponIdle( void )
-{
-	if( m_flTimeWeaponIdle < UTIL_WeaponTimeBase() )
-	{
-		int iAnim;
-		float flRand = UTIL_SharedRandomFloat( m_pPlayer->random_seed, 0, 1 );
-		if( flRand > 0.9f )
+		if (iSecondary)
 		{
-			iAnim = CROWBAR_IDLE2;
-			m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 160.0f / 30.0f;
+			m_flNextPrimaryAttack = m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.65f;
+			SetThink(&CCrowbar:: SmackNormal );
+			SetNextThink( 0.25 );
 		}
 		else
 		{
-			if( flRand > 0.5f )
-			{
-				iAnim = CROWBAR_IDLE;
-				m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 70.0f / 25.0f;
-			}
-			else
-			{
-				iAnim = CROWBAR_IDLE3;
-				m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 160.0f / 30.0f;
-			}
+			m_flNextPrimaryAttack = m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.25f;
+			SetThink(&CCrowbar:: Smack );
+			SetNextThink( 0.1f );
 		}
-		SendWeaponAnim( iAnim );
 	}
+	return fDidHit;
 }
-#endif

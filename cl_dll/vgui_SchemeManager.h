@@ -5,7 +5,11 @@
 // $NoKeywords: $
 //=============================================================================
 
+#pragma once
+
 #include <VGUI_Font.h>
+
+#define MAX_SCHEMES 64
 
 // handle to an individual scheme
 typedef int SchemeHandle_t;
@@ -38,13 +42,38 @@ public:
 	void getBorderColor( SchemeHandle_t schemeHandle, int &r, int &g, int &b, int &a );
 
 private:
-	class CScheme;
-	CScheme *m_pSchemeList;
+
+	class CScheme
+	{
+	public:
+		enum { 
+			SCHEME_NAME_LENGTH = 32,
+		};
+		
+		// name
+		char schemeName[SCHEME_NAME_LENGTH];
+		vgui::Font *font;
+
+		// construction/destruction
+		CScheme()
+		{
+			schemeName[0] = 0;
+			font = NULL;
+		}
+
+		~CScheme()
+		{
+			delete font;
+		}
+	};
+
+	CScheme m_Schemes[MAX_SCHEMES];
 	int m_iNumSchemes;
 
 	// Resolution we were initted at.
 	int		m_xRes;
 
 	CScheme *getSafeScheme( SchemeHandle_t schemeHandle );
+	SchemeHandle_t LoadScheme( const char *schemeName );
 };
 

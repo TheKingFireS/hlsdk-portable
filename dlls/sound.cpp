@@ -259,7 +259,7 @@ void CAmbientGeneric::Precache( void )
 
 	if( m_fActive )
 	{
-		if (m_pPlayFrom)
+		if (m_pPlayFrom || FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER))
 		{
 			SetThink(&CAmbientGeneric ::StartPlayFrom); //LRC
 //			EMIT_SOUND_DYN( m_pPlayFrom, m_iChannel, szSoundFile, //LRC
@@ -282,8 +282,16 @@ void CAmbientGeneric :: StartPlayFrom( void )
 {
 	const char* szSoundFile = STRING(pev->message);
 
-	EMIT_SOUND_DYN( m_pPlayFrom, m_iChannel, szSoundFile, //LRC
+	if (FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER)) // buz
+	{
+		CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+		EMIT_SOUND_SUIT( pPlayer->edict(), szSoundFile);
+	}
+	else
+	{
+		EMIT_SOUND_DYN( m_pPlayFrom, m_iChannel, szSoundFile, //LRC
 			(m_dpv.vol * 0.01), m_flAttenuation, SND_SPAWNING, m_dpv.pitch);
+	}
 
 	SetThink(&CAmbientGeneric ::RampThink);
 	SetNextThink( 0.1 );
@@ -335,6 +343,11 @@ void CAmbientGeneric::RampThink( void )
 			{
 				STOP_SOUND( m_pPlayFrom, m_iChannel, szSoundFile); //LRC
 			}
+			else if (FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER)) // buz
+			{
+				CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+				STOP_SOUND( pPlayer->edict(), CHAN_STATIC, szSoundFile);
+			}
 			else
 			{
 			UTIL_EmitAmbientSound( ENT( pev ), pev->origin, szSoundFile, 
@@ -385,6 +398,11 @@ void CAmbientGeneric::RampThink( void )
 			if (m_pPlayFrom)
 			{
 				STOP_SOUND( m_pPlayFrom, m_iChannel, szSoundFile); //LRC
+			}
+			else if (FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER)) // buz
+			{
+				CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+				STOP_SOUND( pPlayer->edict(), CHAN_STATIC, szSoundFile);
 			}
 			else
 			{
@@ -497,6 +515,11 @@ void CAmbientGeneric::RampThink( void )
 		{
 			EMIT_SOUND_DYN( m_pPlayFrom, m_iChannel, szSoundFile, (vol * 0.01), //LRC
 					m_flAttenuation, flags, pitch);
+		}
+		else if (FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER)) // buz
+		{
+			CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+			EMIT_SOUND_SUIT( pPlayer->edict(), szSoundFile);
 		}
 		else
 		{
@@ -628,6 +651,11 @@ void CAmbientGeneric::ToggleUse( CBaseEntity *pActivator, CBaseEntity *pCaller, 
 		{
 			EMIT_SOUND_DYN( m_pPlayFrom, m_iChannel, szSoundFile, 0, 0, SND_CHANGE_PITCH, m_dpv.pitch);
 		}
+		else if (FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER)) // buz
+		{
+			CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+			EMIT_SOUND_SUIT( pPlayer->edict(), szSoundFile);
+		}
 		else
 		{
 			UTIL_EmitAmbientSound(ENT(pev), pev->origin, szSoundFile, 
@@ -686,6 +714,11 @@ void CAmbientGeneric::ToggleUse( CBaseEntity *pActivator, CBaseEntity *pCaller, 
 			{
 				STOP_SOUND( m_pPlayFrom, m_iChannel, szSoundFile);
 			}
+			else if (FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER)) // buz
+			{
+				CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+				STOP_SOUND( pPlayer->edict(), CHAN_STATIC, szSoundFile);
+			}
 			else
 			{
 				UTIL_EmitAmbientSound(ENT(pev), pev->origin, szSoundFile, 
@@ -709,6 +742,11 @@ void CAmbientGeneric::ToggleUse( CBaseEntity *pActivator, CBaseEntity *pCaller, 
 		{
 			STOP_SOUND( m_pPlayFrom, m_iChannel, szSoundFile); //LRC
 		}
+		else if (FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER)) // buz
+		{
+			CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+			STOP_SOUND( pPlayer->edict(), CHAN_STATIC, szSoundFile);
+		}
 		else
 		{
 			// shut sound off now - may be interrupting a long non-looping sound
@@ -723,6 +761,11 @@ void CAmbientGeneric::ToggleUse( CBaseEntity *pActivator, CBaseEntity *pCaller, 
 		{
 			EMIT_SOUND_DYN( m_pPlayFrom, m_iChannel, szSoundFile, //LRC
 					(m_dpv.vol * 0.01f), m_flAttenuation, 0, m_dpv.pitch);
+		}
+		else if (FBitSet(pev->spawnflags, AMBIENT_SOUND_FROM_PLAYER)) // buz
+		{
+			CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+			EMIT_SOUND_SUIT( pPlayer->edict(), szSoundFile);
 		}
 		else
 		{
@@ -2062,4 +2105,77 @@ void CSpeaker::KeyValue( KeyValueData *pkvd )
 	}
 	else
 		CBaseEntity::KeyValue( pkvd );
+}
+
+// buz
+extern int gmsgRadioIcon;
+
+class CRadio : public CPointEntity
+{
+public:
+	void Spawn( void );
+	void Precache( void );
+//	void KeyValue( KeyValueData *pkvd );
+
+/*	virtual int		Save( CSave &save );
+	virtual int		Restore( CRestore &restore );
+	static	TYPEDESCRIPTION m_SaveData[];*/
+
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+};
+
+LINK_ENTITY_TO_CLASS( radio_sentence, CRadio );
+/*
+TYPEDESCRIPTION	CGrassSprite::m_SaveData[] = 
+{
+	DEFINE_FIELD( CGrassSprite, m_fRadius, FIELD_FLOAT ),
+	DEFINE_FIELD( CGrassSprite, m_iDensity, FIELD_INTEGER ),
+	DEFINE_FIELD( CGrassSprite, m_fScale, FIELD_INTEGER ),
+	DEFINE_FIELD( CGrassSprite, m_iMode, FIELD_INTEGER ),
+	DEFINE_FIELD( CGrassSprite, m_iNumTextures, FIELD_INTEGER ),
+	DEFINE_ARRAY( CGrassSprite, m_strTextures, FIELD_STRING, MAX_TYPE_TEXTURES ),
+};
+
+IMPLEMENT_SAVERESTORE( CGrassSprite, CPointEntity );*/
+
+void CRadio::Spawn()
+{
+	Precache();
+	pev->solid = SOLID_NOT;
+	pev->movetype = MOVETYPE_NONE;
+	pev->effects |= EF_NODRAW;
+}
+
+void CRadio::Precache()
+{
+	char* szSoundFile = (char*) STRING(pev->message);
+
+	if ( !FStringNull( pev->message ) && strlen( szSoundFile ) > 1 )
+	{
+		if (*szSoundFile != '!')
+			PRECACHE_SOUND(szSoundFile);
+	}
+}
+
+void CRadio::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	char* szSoundFile = (char*) STRING(pev->message);
+	CBaseEntity *pPlayer = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+	if ( !FStringNull( pev->message ) && strlen( szSoundFile ) > 1 )
+	{		
+		EMIT_SOUND_SUIT( pPlayer->edict(), szSoundFile);
+	}
+
+	char* szTitle = (char*) STRING(pev->netname);
+	if ( !FStringNull( pev->netname ) && strlen( szTitle ) > 1 )
+	{		
+		MESSAGE_BEGIN( MSG_ONE, gmsgRadioIcon, NULL, pPlayer->pev );
+			WRITE_STRING( szTitle );
+			WRITE_COORD( pev->health );
+			WRITE_BYTE( pev->rendercolor.x );
+			WRITE_BYTE( pev->rendercolor.y );
+			WRITE_BYTE( pev->rendercolor.z );
+			WRITE_BYTE( pev->renderamt );
+		MESSAGE_END();
+	}
 }

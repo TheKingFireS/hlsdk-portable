@@ -47,6 +47,8 @@ void CGrenade::Explode( Vector vecSrc, Vector vecAim )
 	Explode( &tr, DMG_BLAST );
 }
 
+extern int gmsgCustomDLight; // buz
+
 // UNDONE: temporary scorching for PreAlpha - find a less sleazy permenant solution.
 void CGrenade::Explode( TraceResult *pTrace, int bitsDamageType )
 {
@@ -91,6 +93,16 @@ void CGrenade::Explode( TraceResult *pTrace, int bitsDamageType )
 	MESSAGE_END();
 
 	//ALERT(at_console, "%f\n", pev->dmg);
+
+	// buz: make dlight in custom renderer too
+	MESSAGE_BEGIN( MSG_PAS, gmsgCustomDLight, pev->origin );
+		WRITE_COORD( pev->origin.x );
+		WRITE_COORD( pev->origin.y );
+		WRITE_COORD( pev->origin.z );
+		WRITE_BYTE( 35 );	// radius / 10
+		WRITE_BYTE( 15 );	// life * 10
+		WRITE_BYTE( 30 );	// decay / 10
+	MESSAGE_END();
 
 	CSoundEnt::InsertSound( bits_SOUND_COMBAT, pev->origin, NORMAL_EXPLOSION_VOLUME, 3.0 );
 	entvars_t *pevOwner;
@@ -439,7 +451,7 @@ CGrenade *CGrenade::ShootTimed( entvars_t *pevOwner, Vector vecStart, Vector vec
 	pGrenade->pev->angles.y -= 90.0f;
 	pGrenade->pev->avelocity.z = -400.0f;
 
-	pGrenade->pev->dmg = gSkillData.plrDmgHandGrenade;
+	pGrenade->pev->dmg = 100;
 
 	return pGrenade;
 }

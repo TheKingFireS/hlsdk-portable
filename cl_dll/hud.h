@@ -35,7 +35,7 @@
 #define DHN_DRAWZERO 1
 #define DHN_2DIGITS  2
 #define DHN_3DIGITS  4
-#define MIN_ALPHA	 100	
+#define MIN_ALPHA	 170	
 
 #define		HUDELEM_ACTIVE	1
 
@@ -109,6 +109,7 @@ public:
 	int Draw( float flTime );
 	void Think( void );
 	void Reset( void );
+	void UpdateCrosshair(); // buz
 	int DrawWList( float flTime );
 	int MsgFunc_CurWeapon( const char *pszName, int iSize, void *pbuf );
 	int MsgFunc_WeaponList( const char *pszName, int iSize, void *pbuf );
@@ -133,12 +134,30 @@ public:
 	void _cdecl UserCmd_NextWeapon( void );
 	void _cdecl UserCmd_PrevWeapon( void );
 
-private:
+	void LoadMenuSettings( void );
+
+	// buz: these variables loaded from file menu_settings.txt
+	int		m_menuSizeX;
+	int		m_menuSizeY;
+	float	m_menuScale;
+	float	m_menuMinAlpha;
+	float	m_menuAddAlpha;
+	float	m_menuSpeed;
+	int		m_menuRenderMode;
+	int		m_menuOfsX;
+	int		m_menuOfsY;
+	int		m_menuSpaceX;
+	int		m_menuSpaceY;
+	int		m_menuNumberSizeX;
+	int		m_menuNumberSizeY;
+
+//private:
 	float m_fFade;
 	RGBA  m_rgba;
 	WEAPON *m_pWeapon;
 	int m_HUD_bucket0;
 	int m_HUD_selection;
+	int m_mach; // buz
 };
 
 //
@@ -431,6 +450,7 @@ public:
 	int VidInit(void);
 	int Draw(float flTime);
 	int MsgFunc_Particle(const char *pszName, int iSize, void *pbuf );
+	int MsgFunc_DelParticle(const char *pszName, int iSize, void *pbuf ); // buz
 };
 
 //
@@ -583,7 +603,6 @@ class CHud
 {
 private:
 	HUDLIST						*m_pHudList;
-	HSPRITE						m_hsprLogo;
 	int							m_iLogo;
 	client_sprite_t				*m_pSpriteList;
 	int							m_iSpriteCount;
@@ -593,6 +612,7 @@ private:
 
 public:
 	HSPRITE						m_hsprCursor;
+	HSPRITE						m_hsprLogo; // buz: make public
 	float m_flTime;	   // the current client time
 	float m_fOldTime;  // the time at which the HUD was last redrawn
 	double m_flTimeDelta; // the difference between flTime and fOldTime
@@ -601,6 +621,7 @@ public:
 	int		m_iKeyBits;
 	int		m_iHideHUDDisplay;
 	int		m_iFOV;
+	float	m_flFOV; // buz - that's my FOV!
 	int		m_Teamplay;
 	int		m_iRes;
 	int		m_iMaxRes;
@@ -608,9 +629,26 @@ public:
 	cvar_t  *m_pCvarStealMouse;
 	cvar_t	*m_pCvarDraw;
 	cvar_t  *m_pAllowHD;
+	cvar_t	*RainInfo; // rain
+	cvar_t	*m_pZoomSpeed; // buz
 	CShinySurface *m_pShinySurface; //LRC
 	Vector	m_vecSkyPos; //LRC
 	int		m_iSkyMode;  //LRC
+	int		m_iGasMask; // buz
+//	float	m_flNextBreathTime; // buz
+
+	// buz: spec tank variables;
+	int		m_SpecTank_on;
+	Vector	m_SpecTank_point;
+	float	m_SpecTank_defYaw;
+	float	m_SpecTank_coneHor;
+	float	m_SpecTank_coneVer;
+	float	m_SpecTank_distFwd;
+	float	m_SpecTank_distUp;
+	int		m_SpecTank_Ammo;
+
+	// buz: die time
+	float	m_flDeadTime;
 
 	cvar_t  *m_pCvarMOTDVGUI;
 	cvar_t  *m_pCvarScoreboardVGUI;
@@ -633,7 +671,7 @@ private:
 	wrect_t *m_rgrcRects;	/*[HUD_SPRITE_COUNT]*/
 	char *m_rgszSpriteNames; /*[HUD_SPRITE_COUNT][MAX_SPRITE_NAME_LENGTH]*/
 
-	struct cvar_s *default_fov;
+	//struct cvar_s *default_fov; // buz: turn off
 public:
 	HSPRITE GetSprite( int index ) 
 	{
@@ -697,6 +735,11 @@ public:
 	void _cdecl MsgFunc_KeyedDLight( const char *pszName, int iSize, void *pbuf );	//LRC
 	void _cdecl MsgFunc_SetSky( const char *pszName, int iSize, void *pbuf );		//LRC
     void _cdecl MsgFunc_AddShine( const char *pszName, int iSize, void *pbuf );     //LRC
+
+	int  _cdecl MsgFunc_GasMask( const char *pszName, int iSize, void *pbuf ); // buz
+	int  _cdecl MsgFunc_SpecTank( const char *pszName, int iSize, void *pbuf ); // buz
+	int  _cdecl MsgFunc_PlayMP3( const char *pszName, int iSize, void *pbuf ); // buz
+	int  _cdecl MsgFunc_RainData( const char *pszName, int iSize, void *pbuf ); // buz
 
 	// Screen information
 	SCREENINFO	m_scrinfo;

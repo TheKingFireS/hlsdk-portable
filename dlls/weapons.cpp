@@ -33,6 +33,7 @@
 
 extern CGraph WorldGraph;
 extern int gEvilImpulse101;
+extern int giPrecacheHLweapons;
 
 #define NOT_USED 255
 
@@ -45,6 +46,8 @@ DLL_GLOBAL	short g_sModelIndexWExplosion;// holds the index for the underwater e
 DLL_GLOBAL	short g_sModelIndexBubbles;// holds the index for the bubbles model
 DLL_GLOBAL	short g_sModelIndexBloodDrop;// holds the sprite index for the initial blood
 DLL_GLOBAL	short g_sModelIndexBloodSpray;// holds the sprite index for splattered blood
+
+DLL_GLOBAL unsigned short m_usSmokePuff; // buz - smoke event
 
 ItemInfo CBasePlayerItem::ItemInfoArray[MAX_WEAPONS];
 AmmoInfo CBasePlayerItem::AmmoInfoArray[MAX_AMMO_SLOTS];
@@ -152,6 +155,10 @@ void DecalGunshot( TraceResult *pTrace, int iBulletType )
 {
 	// Is the entity valid
 	if( !UTIL_IsValidEntity( pTrace->pHit ) )
+		return;
+
+	// buz
+	if (pTrace->fInWater)
 		return;
 
 	if( VARS( pTrace->pHit )->solid == SOLID_BSP || VARS( pTrace->pHit )->movetype == MOVETYPE_PUSHSTEP )
@@ -284,6 +291,41 @@ void UTIL_PrecacheOtherWeapon( const char *szClassname )
 	REMOVE_ENTITY( pent );
 }
 
+void UTIL_PrecacheSpecialItems( void ) // buz
+{
+	ItemInfo II;		
+	
+	// add gasmask to weapons list
+	memset( &II, 0, sizeof II );
+	II.pszName = "gasmask";
+	II.iSlot = 0;
+	II.iPosition = 2;
+	II.iId = WEAPON_GASMASK;
+	CBasePlayerItem::ItemInfoArray[II.iId] = II;
+
+	// add head shield to weapons list
+	memset( &II, 0, sizeof II );
+	II.pszName = "headshield";	
+	II.iSlot = 0;
+	II.iPosition = 1;
+	II.iId = WEAPON_HEADSHIELD;
+	CBasePlayerItem::ItemInfoArray[II.iId] = II;
+
+	// add painkiller to weapons list
+	memset( &II, 0, sizeof II );
+	II.pszName = "painkiller";
+	II.pszAmmo1 = "painkillers";
+	II.iMaxAmmo1 = 10;
+	II.iSlot = 0;
+	II.iPosition = 3;
+	II.iId = WEAPON_PAINKILLER;
+	CBasePlayerItem::ItemInfoArray[II.iId] = II;
+
+	AddAmmoNameToAmmoRegistry( "painkillers" );
+}
+
+void LoadSpreadTable( char *filename ); // buz
+
 // called by worldspawn
 void W_Precache( void )
 {
@@ -300,6 +342,33 @@ void W_Precache( void )
 	UTIL_PrecacheOther( "item_antidote" );
 	UTIL_PrecacheOther( "item_security" );
 	UTIL_PrecacheOther( "item_longjump" );
+	UTIL_PrecacheOther( "item_gasmask" ); // buz
+	UTIL_PrecacheOther( "item_headshield" ); // buz
+
+	// Paranoia weapons
+	UTIL_PrecacheOtherWeapon( "weapon_aks" );
+	UTIL_PrecacheOther( "ammo_aks" );
+	UTIL_PrecacheOther( "ammo_aksbox" );
+
+	UTIL_PrecacheOtherWeapon( "weapon_ak74" );
+	UTIL_PrecacheOther( "ammo_ak74" );
+	UTIL_PrecacheOther( "ammo_ak74box" );
+
+	UTIL_PrecacheOtherWeapon( "weapon_rpk" );
+	UTIL_PrecacheOther( "ammo_rpk" );
+	UTIL_PrecacheOther( "ammo_rpkbox" );
+
+	UTIL_PrecacheOtherWeapon( "weapon_aps" );
+	UTIL_PrecacheOther( "ammo_aps" );
+	UTIL_PrecacheOther( "ammo_apsbox" );
+
+	UTIL_PrecacheOtherWeapon( "weapon_val" );
+	UTIL_PrecacheOther( "ammo_val" );
+	UTIL_PrecacheOther( "ammo_valbox" );
+
+	UTIL_PrecacheOtherWeapon( "weapon_groza" );
+	UTIL_PrecacheOther( "ammo_groza" );
+	UTIL_PrecacheOther( "ammo_grozabox" );
 
 	// shotgun
 	UTIL_PrecacheOtherWeapon( "weapon_shotgun" );
@@ -308,56 +377,65 @@ void W_Precache( void )
 	// crowbar
 	UTIL_PrecacheOtherWeapon( "weapon_crowbar" );
 
-	// glock
-	UTIL_PrecacheOtherWeapon( "weapon_9mmhandgun" );
-	UTIL_PrecacheOther( "ammo_9mmclip" );
-	UTIL_PrecacheOther( "ammo_9mmbox" ); //LRC
-
 	// mp5
 	UTIL_PrecacheOtherWeapon( "weapon_9mmAR" );
 	UTIL_PrecacheOther( "ammo_9mmAR" );
 	UTIL_PrecacheOther( "ammo_ARgrenades" );
 
-#if !OEM_BUILD && !HLDEMO_BUILD
-	// python
-	UTIL_PrecacheOtherWeapon( "weapon_357" );
-	UTIL_PrecacheOther( "ammo_357" );
+	// hand grenade
+	UTIL_PrecacheOtherWeapon( "weapon_handgrenade" );
 
-	// gauss
-	UTIL_PrecacheOtherWeapon( "weapon_gauss" );
-	UTIL_PrecacheOther( "ammo_gaussclip" );
+	// glock
+	UTIL_PrecacheOtherWeapon( "weapon_9mmhandgun" );
+	UTIL_PrecacheOther( "ammo_9mmclip" );
+	UTIL_PrecacheOther( "ammo_9mmbox" ); //LRC
 
 	// rpg
 	UTIL_PrecacheOtherWeapon( "weapon_rpg" );
 	UTIL_PrecacheOther( "ammo_rpgclip" );
 
-	// crossbow
-	UTIL_PrecacheOtherWeapon( "weapon_crossbow" );
-	UTIL_PrecacheOther( "ammo_crossbow" );
+	// buz: gasmask and head shield
+	UTIL_PrecacheSpecialItems();
 
-	// egon
-	UTIL_PrecacheOtherWeapon( "weapon_egon" );
-#endif
-	// tripmine
-	UTIL_PrecacheOtherWeapon( "weapon_tripmine" );
-#if !OEM_BUILD && !HLDEMO_BUILD
-	// satchel charge
-	UTIL_PrecacheOtherWeapon( "weapon_satchel" );
-#endif
-	// hand grenade
-	UTIL_PrecacheOtherWeapon("weapon_handgrenade");
-#if !OEM_BUILD && !HLDEMO_BUILD
-	// squeak grenade
-	UTIL_PrecacheOtherWeapon( "weapon_snark" );
+	// buz: dont precache Half-life weapons
+	if( giPrecacheHLweapons )
+	{
+		ALERT( at_console, "Precaching Half-Life weapons\n" );
 
-	// hornetgun
-	UTIL_PrecacheOtherWeapon( "weapon_hornetgun" );
+#if !OEM_BUILD && !HLDEMO_BUILD
+		// python
+		UTIL_PrecacheOtherWeapon( "weapon_357" );
+		UTIL_PrecacheOther( "ammo_357" );
+
+		// gauss
+		UTIL_PrecacheOtherWeapon( "weapon_gauss" );
+		UTIL_PrecacheOther( "ammo_gaussclip" );
+
+		// crossbow
+		UTIL_PrecacheOtherWeapon( "weapon_crossbow" );
+		UTIL_PrecacheOther( "ammo_crossbow" );
+
+		// egon
+		UTIL_PrecacheOtherWeapon( "weapon_egon" );
+#endif
+		// tripmine
+		UTIL_PrecacheOtherWeapon( "weapon_tripmine" );
+#if !OEM_BUILD && !HLDEMO_BUILD
+		// satchel charge
+		UTIL_PrecacheOtherWeapon( "weapon_satchel" );
+#endif
+		// squeak grenade
+		UTIL_PrecacheOtherWeapon( "weapon_snark" );
+
+		// hornetgun
+		UTIL_PrecacheOtherWeapon( "weapon_hornetgun" );
+	}
 
 	if( g_pGameRules->IsDeathmatch() )
 	{
 		UTIL_PrecacheOther( "weaponbox" );// container for dropped deathmatch weapons
 	}
-#endif
+
 	g_sModelIndexFireball = PRECACHE_MODEL( "sprites/zerogxplode.spr" );// fireball
 	g_sModelIndexWExplosion = PRECACHE_MODEL( "sprites/WXplo1.spr" );// underwater fireball
 	g_sModelIndexSmoke = PRECACHE_MODEL( "sprites/steam1.spr" );// smoke
@@ -367,6 +445,8 @@ void W_Precache( void )
 
 	g_sModelIndexLaser = PRECACHE_MODEL( g_pModelNameLaser );
 	g_sModelIndexLaserDot = PRECACHE_MODEL( "sprites/laserdot.spr" );
+
+	m_usSmokePuff = PRECACHE_EVENT( 1, "events/smokepuff.sc" ); // buz
 
 	// used by explosions
 	PRECACHE_MODEL( "models/grenade.mdl" );
@@ -384,6 +464,17 @@ void W_Precache( void )
 	PRECACHE_SOUND( "weapons/bullet_hit2.wav" );	// hit by bullet
 
 	PRECACHE_SOUND( "items/weapondrop1.wav" );// weapon falls to the ground
+
+	// buz
+//	PRECACHE_MODEL( "sprites/confrag.spr" );
+//	PRECACHE_MODEL( "sprites/woodfrag.spr" );
+	PRECACHE_MODEL( "sprites/wsplash_x.spr" );
+
+	// buz: used for gasmask
+	PRECACHE_MODEL( "models/can.mdl" );
+
+	// buz:
+	LoadSpreadTable( "spread_settings.txt" );
 }
 
 TYPEDESCRIPTION	CBasePlayerItem::m_SaveData[] =
@@ -394,6 +485,7 @@ TYPEDESCRIPTION	CBasePlayerItem::m_SaveData[] =
 	DEFINE_FIELD( CBasePlayerItem, m_iId, FIELD_INTEGER ),
 	// DEFINE_FIELD( CBasePlayerItem, m_iIdPrimary, FIELD_INTEGER ),
 	// DEFINE_FIELD( CBasePlayerItem, m_iIdSecondary, FIELD_INTEGER ),
+	DEFINE_FIELD( CBasePlayerItem, m_iCurrCaps, FIELD_INTEGER ), // Wargon: Сохранение m_iCurrCaps.
 };
 
 IMPLEMENT_SAVERESTORE( CBasePlayerItem, CBaseAnimating )
@@ -435,6 +527,11 @@ void CBasePlayerItem::FallInit( void )
 
 	UTIL_SetOrigin( this, pev->origin );
 	UTIL_SetSize( pev, Vector( 0, 0, 0 ), Vector( 0, 0, 0 ) );//pointsize until it lands on the ground.
+	
+	// Wargon: Оружие юзабельно.
+	SetUse( &CBasePlayerItem::DefaultUse );
+	m_iCurrCaps = CBaseEntity::ObjectCaps() | FCAP_IMPULSE_USE;
+
 
 	SetTouch( &CBasePlayerItem::DefaultTouch );
 	SetThink( &CBasePlayerItem::FallThink );
@@ -500,8 +597,14 @@ void CBasePlayerItem::Materialize( void )
 	pev->solid = SOLID_TRIGGER;
 
 	UTIL_SetOrigin( this, pev->origin );// link into world.
-	SetTouch( &CBasePlayerItem::DefaultTouch );
-	SetThink( NULL );
+
+	// Wargon: Оружие юзабельно.
+	SetUse( &CBasePlayerItem::DefaultUse );
+	m_iCurrCaps = CBaseEntity::ObjectCaps() | FCAP_IMPULSE_USE;
+
+	SetTouch(&CBasePlayerItem::DefaultTouch);
+	SetThink (NULL);
+
 }
 
 //=========================================================
@@ -551,6 +654,11 @@ CBaseEntity* CBasePlayerItem::Respawn( void )
 	if( pNewWeapon )
 	{
 		pNewWeapon->pev->effects |= EF_NODRAW;// invisible for now
+
+		// Wargon: Оружие неюзабельно.
+		pNewWeapon->SetUse( NULL );
+		m_iCurrCaps = CBaseEntity::ObjectCaps();
+
 		pNewWeapon->SetTouch( NULL );// no touch
 		pNewWeapon->SetThink( &CBasePlayerItem::AttemptToMaterialize );
 
@@ -713,6 +821,10 @@ int CBasePlayerItem::AddToPlayer( CBasePlayer *pPlayer )
 
 void CBasePlayerItem::Drop( void )
 {
+	// Wargon: Оружие неюзабельно.
+	SetUse( NULL );
+	m_iCurrCaps = CBaseEntity::ObjectCaps();
+
 	SetTouch( NULL );
 	SetThink( &CBasePlayerItem::SUB_Remove );
 	SetNextThink( 0.1f );
@@ -720,6 +832,10 @@ void CBasePlayerItem::Drop( void )
 
 void CBasePlayerItem::Kill( void )
 {
+	// Wargon: Оружие неюзабельно.
+	SetUse( NULL );
+	m_iCurrCaps = CBaseEntity::ObjectCaps();
+
 	SetTouch( NULL );
 	SetThink(&CBasePlayerItem::SUB_Remove);
 	SetNextThink( 0.1f );
@@ -737,12 +853,17 @@ void CBasePlayerItem::AttachToPlayer( CBasePlayer *pPlayer )
 	pev->solid = SOLID_NOT;
 	pev->aiment = pPlayer->edict();
 	pev->effects = EF_NODRAW; // ??
-	pev->modelindex = 0;// server won't send down to clients if modelindex == 0
-	pev->model = iStringNull;
+	// buz: dont override gun's modelindex (hack)
+	//pev->modelindex = 0;// server won't send down to clients if modelindex == 0
+	//pev->model = iStringNull;
 	pev->owner = pPlayer->edict();
 	DontThink();
 	SetTouch( NULL );
 	SetThink( NULL );
+
+	// Wargon: Оружие неюзабельно.
+	SetUse( NULL );
+	m_iCurrCaps = CBaseEntity::ObjectCaps();
 }
 
 //LRC
@@ -838,10 +959,7 @@ int CBasePlayerWeapon::UpdateClientData( CBasePlayer *pPlayer )
 
 void CBasePlayerWeapon::SendWeaponAnim( int iAnim, int skiplocal, int body )
 {
-	if( UseDecrement() )
-		skiplocal = !pev->oldbuttons;
-	else
-		skiplocal = 0;
+	skiplocal = 0; // buz: prediction system is disabled
 
 	m_pPlayer->pev->weaponanim = iAnim;
 
@@ -980,6 +1098,26 @@ BOOL CBasePlayerWeapon::CanDeploy( void )
 	return TRUE;
 }
 
+// buz
+float GetSequenceTime( void *pmodel, int seqnum );
+
+// buz
+// precondition: item's pev->modelindex should be set to view model index
+void CBasePlayerWeapon :: WeaponDelay(int iAnim)
+{
+	float delay = GetSequenceTime( GET_MODEL_PTR(ENT(pev)), iAnim );
+	m_pPlayer->m_flNextAttack = UTIL_WeaponTimeBase() + delay;
+	m_flNextSecondaryAttack = m_flNextPrimaryAttack = m_pPlayer->m_flNextAttack;
+	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + delay + 0.5;
+}
+
+void CBasePlayerWeapon :: WeaponDelayTime( float time )
+{
+	m_pPlayer->m_flNextAttack = UTIL_WeaponTimeBase() + time;
+	m_flNextSecondaryAttack = m_flNextPrimaryAttack = m_pPlayer->m_flNextAttack;
+	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + time + 0.5;
+}
+
 BOOL CBasePlayerWeapon::DefaultDeploy( const char *szViewModel, const char *szWeaponModel, int iAnim, const char *szAnimExt, int skiplocal /* = 0 */, int body )
 {
 	if( !CanDeploy() )
@@ -995,6 +1133,14 @@ BOOL CBasePlayerWeapon::DefaultDeploy( const char *szViewModel, const char *szWe
 	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 1.0f;
 	m_flLastFireTime = 0.0f;
 
+	// buz: make weapon world model same as view model (it's anyway has EF_NODRAW flag)
+	SET_MODEL(ENT(pev), szViewModel);
+	//pev->modelindex = (*g_engfuncs.pfnModelIndex)(szViewModel);
+	//pev->model = MAKE_STRING( szViewModel );
+
+	// buz: deploy time based on animation length
+	WeaponDelay(iAnim);
+	
 	return TRUE;
 }
 
@@ -1008,14 +1154,15 @@ BOOL CBasePlayerWeapon::DefaultReload( int iClipSize, int iAnim, float fDelay, i
 	if( j == 0 )
 		return FALSE;
 
-	m_pPlayer->m_flNextAttack = UTIL_WeaponTimeBase() + fDelay;
+	// buz: fDelay is now ignored, and replaced by animtime!
+	WeaponDelay(iAnim);
 
 	//!!UNDONE -- reload sound goes here !!!
 	SendWeaponAnim( iAnim, UseDecrement() ? 1 : 0 );
 
 	m_fInReload = TRUE;
 
-	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 3.0f;
+	//m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 3;
 	return TRUE;
 }
 
@@ -1056,20 +1203,34 @@ void CBasePlayerWeapon::Holster( int skiplocal /* = 0 */ )
 	m_pPlayer->pev->weaponmodel = 0;
 }
 
+// Wargon: SaveData для юзабельности патронов.
+TYPEDESCRIPTION CBasePlayerAmmo::m_SaveData[] = 
+{
+	DEFINE_FIELD( CBasePlayerAmmo, m_iCurrCaps, FIELD_INTEGER ),
+};
+IMPLEMENT_SAVERESTORE( CBasePlayerAmmo, CBaseEntity );
+
 void CBasePlayerAmmo::Spawn( void )
 {
 	pev->movetype = MOVETYPE_TOSS;
 	pev->solid = SOLID_TRIGGER;
 	UTIL_SetSize( pev, Vector( -16, -16, 0 ), Vector( 16, 16, 16 ) );
 	UTIL_SetOrigin( this, pev->origin );
+	SetTouch(&CBasePlayerAmmo:: DefaultTouch );
 
-	SetTouch( &CBasePlayerAmmo::DefaultTouch );
+	// Wargon: Патроны юзабельны.
+	SetUse( &CBasePlayerAmmo::DefaultUse );
+	m_iCurrCaps = CBaseEntity::ObjectCaps() | FCAP_IMPULSE_USE;
 }
 
 CBaseEntity* CBasePlayerAmmo::Respawn( void )
 {
 	pev->effects |= EF_NODRAW;
 	SetTouch( NULL );
+
+	// Wargon: Патроны неюзабельны.
+	SetUse( NULL );
+	m_iCurrCaps = CBaseEntity::ObjectCaps();
 
 	UTIL_SetOrigin( this, g_pGameRules->VecAmmoRespawnSpot( this ) );// move to wherever I'm supposed to repawn.
 
@@ -1091,6 +1252,10 @@ void CBasePlayerAmmo::Materialize( void )
 
 	SetTouch( &CBasePlayerAmmo::DefaultTouch );
 	SetThink( NULL );
+
+	// Wargon: Патроны юзабельны.
+	SetUse( &CBasePlayerAmmo::DefaultUse );
+	m_iCurrCaps = CBaseEntity::ObjectCaps() | FCAP_IMPULSE_USE;
 }
 
 void CBasePlayerAmmo::DefaultTouch( CBaseEntity *pOther )
@@ -1109,6 +1274,11 @@ void CBasePlayerAmmo::DefaultTouch( CBaseEntity *pOther )
 		else
 		{
 			SetTouch( NULL );
+
+			// Wargon: Патроны неюзабельны.
+			SetUse( NULL );
+			m_iCurrCaps = CBaseEntity::ObjectCaps();
+
 			SetThink( &CBasePlayerAmmo::SUB_Remove );
 			SetNextThink( 0.1f );
 		}
@@ -1117,6 +1287,11 @@ void CBasePlayerAmmo::DefaultTouch( CBaseEntity *pOther )
 	{
 		// evil impulse 101 hack, kill always
 		SetTouch( NULL );
+
+		// Wargon: Патроны неюзабельны.
+		SetUse( NULL );
+		m_iCurrCaps = CBaseEntity::ObjectCaps();
+
 		SetThink(&CBasePlayerAmmo ::SUB_Remove);
 		SetNextThink( 0.1f );
 	}
@@ -1226,7 +1401,8 @@ float CBasePlayerWeapon::GetNextAttackDelay( float delay )
 //=========================================================
 // LRC - remove the specified ammo from this gun
 //=========================================================
-void CBasePlayerWeapon::DrainClip(CBasePlayer* pPlayer, BOOL keep, int i9mm, int i357, int iBuck, int iBolt, int iARGren, int iRock, int iUranium, int iSatchel, int iSnark, int iTrip, int iGren )
+void CBasePlayerWeapon::DrainClip(CBasePlayer* pPlayer, BOOL keep, int i9mm, int i357, int iBuck, int iBolt, int iARGren, int iRock, int iUranium, int iSatchel, int iSnark, int iTrip, int iGren,
+								  int iAps, int iBarret, int iAk, int iAsval, int iRpk, int iGroza)
 {
 	int iPAI = PrimaryAmmoIndex();
 	int iAmt;
@@ -1242,6 +1418,13 @@ void CBasePlayerWeapon::DrainClip(CBasePlayer* pPlayer, BOOL keep, int i9mm, int
 	else if (iPAI == pPlayer->GetAmmoIndex("Snarks"))		iAmt = iSnark;
 	else if (iPAI == pPlayer->GetAmmoIndex("Trip Mine"))	iAmt = iTrip;
 	else if (iPAI == pPlayer->GetAmmoIndex("Hand Grenade")) iAmt = iGren;
+	// buz: paranoia ammos
+	else if (iPAI == pPlayer->GetAmmoIndex("aps"))		iAmt = iAps;
+	else if (iPAI == pPlayer->GetAmmoIndex("barret"))	iAmt = iBarret;
+	else if (iPAI == pPlayer->GetAmmoIndex("ak"))		iAmt = iAk;
+	else if (iPAI == pPlayer->GetAmmoIndex("asval"))	iAmt = iAsval;
+	else if (iPAI == pPlayer->GetAmmoIndex("rpk"))		iAmt = iRpk;
+	else if (iPAI == pPlayer->GetAmmoIndex("groza"))		iAmt = iGroza;
 	else return;
 
 	if (iAmt > 0)
@@ -1640,7 +1823,8 @@ void CBasePlayerWeapon::PrintState( void )
 	ALERT( at_console, "m_iclip:  %i\n", m_iClip );
 }
 
-TYPEDESCRIPTION	CRpg::m_SaveData[] =
+// Wargon: SaveData для CRpg и CRpgRocket перемещены в rpg.cpp.
+/*TYPEDESCRIPTION	CRpg::m_SaveData[] =
 {
 	DEFINE_FIELD( CRpg, m_fSpotActive, FIELD_INTEGER ),
 	DEFINE_FIELD( CRpg, m_cActiveRockets, FIELD_INTEGER ),
@@ -1664,7 +1848,7 @@ TYPEDESCRIPTION	CShotgun::m_SaveData[] =
 	DEFINE_FIELD( CShotgun, m_flPumpTime, FIELD_TIME ),
 };
 
-IMPLEMENT_SAVERESTORE( CShotgun, CBasePlayerWeapon )
+IMPLEMENT_SAVERESTORE( CShotgun, CBasePlayerWeapon );*/
 
 TYPEDESCRIPTION	CGauss::m_SaveData[] =
 {
@@ -1705,3 +1889,32 @@ TYPEDESCRIPTION	CSatchel::m_SaveData[] =
 };
 
 IMPLEMENT_SAVERESTORE( CSatchel, CBasePlayerWeapon )
+
+// buz: painkiller item
+class CPainkiller : public CBasePlayerAmmo
+{
+	void Spawn( void )
+	{ 
+		Precache( );
+		SET_MODEL(ENT(pev), "models/w_painkiller.mdl");
+		CBasePlayerAmmo::Spawn( );
+	}
+	void Precache( void )
+	{
+		PRECACHE_MODEL ("models/w_painkiller.mdl");
+		PRECACHE_SOUND("items/painkiller_pickup.wav");
+	}
+	BOOL AddAmmo( CBaseEntity *pOther ) 
+	{ 
+		int bResult = (pOther->GiveAmmo( 1, "painkillers", 10) != -1);
+		if (bResult)
+		{
+			EMIT_SOUND(ENT(pev), CHAN_ITEM, "items/painkiller_pickup.wav", 1, ATTN_NORM);
+			pOther->pev->weapons |= (1<<WEAPON_PAINKILLER);
+			// Wargon: Возможность таргетить энтити подбором паинкиллера.
+			SUB_UseTargets( pOther, USE_TOGGLE, 0 );
+		}
+		return bResult;
+	}
+};
+LINK_ENTITY_TO_CLASS( item_painkiller, CPainkiller );

@@ -1,0 +1,97 @@
+// mp3 support added by Killar
+// Ported to engine music streaming (pfnPrimeMusicStream / S_FadeMusicVolume).
+
+#include "hud.h"
+#include "cl_util.h"
+#include "mp3.h"
+#include "render_api.h"
+
+#include <string.h>
+
+// Defined in glmanager.cpp; declared here to avoid pulling in GL headers.
+extern render_api_t gRenderfuncs;
+
+int CMP3::Initialize()
+{
+	m_flFadeoutStart = 0;
+	m_flFadeoutDuration = 0;
+	m_iIsPlaying = 0;
+	m_szMP3File[0] = 0;
+	// Volume of the streamed music track (0.0 - 1.0).
+	m_pVolume = CVAR_CREATE( "fmod_volume", "1.0", FCVAR_ARCHIVE );
+
+	return 1;
+}
+
+int CMP3::Shutdown()
+{
+	if( m_iIsPlaying )
+		StopMP3( 0 );
+
+	return 1;
+}
+
+int CMP3::StopMP3( float fade )
+{
+	if( fade == 0 )
+	{
+		gEngfuncs.pfnPrimeMusicStream( NULL, 0 );
+		m_iIsPlaying = 0;
+		m_flFadeoutStart = 0;
+		m_flFadeoutDuration = 0;
+		return 1;
+	}
+
+	m_flFadeoutStart = gEngfuncs.GetClientTime();
+	m_flFadeoutDuration = fade;
+
+	return 1;
+}
+
+int CMP3::PlayMP3( const char *pszSong )
+{
+	m_flFadeoutStart = 0;
+	m_flFadeoutDuration = 0;
+
+	gRenderfuncs.S_FadeMusicVolume( ( 1.0f - m_pVolume->value ) * 100.0f );
+
+	if( m_iIsPlaying )
+	{
+		if( !strcmp( m_szMP3File, pszSong ) )
+		{
+			// buz: we are playing this song now, dont do anything
+			return 1;
+		}
+		// don't do anything, PrimeMusicStream will clear out the stream
+	}
+
+	gEngfuncs.pfnPrimeMusicStream( pszSong, 0 );
+	m_iIsPlaying = 1;
+	strncpy( m_szMP3File, pszSong, sizeof( m_szMP3File ) - 1 );
+	m_szMP3File[sizeof( m_szMP3File ) - 1] = 0;
+
+	return 1;
+}
+
+// buz - smooth fadeout of the music
+void CMP3::Frame()
+{
+	if( m_flFadeoutDuration )
+	{
+		float delta = ( gEngfuncs.GetClientTime() - m_flFadeoutStart ) / m_flFadeoutDuration;
+		if( delta > 1 )
+		{
+			// fadeout finished, turn off
+			StopMP3( 0 );
+			return;
+		}
+		// Wargon: fade starts from the current volume.
+		float volume = m_pVolume->value * ( 1.0f - delta );
+		gRenderfuncs.S_FadeMusicVolume( ( 1.0f - volume ) * 100.0f );
+	}
+	// Wargon: real-time volume adjustment.
+	else
+	{
+		gRenderfuncs.S_FadeMusicVolume( ( 1.0f - m_pVolume->value ) * 100.0f );
+	}
+}

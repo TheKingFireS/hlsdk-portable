@@ -45,6 +45,16 @@ else()
 endif()
 
 set (SVDLL_SOURCES
+	paranoia/paranoia_ak47.cpp
+	paranoia/paranoia_aks.cpp
+	paranoia/paranoia_aps.cpp
+	paranoia/paranoia_glock.cpp
+	paranoia/paranoia_groza.cpp
+	paranoia/paranoia_military.cpp
+	paranoia/paranoia_rpk.cpp
+	paranoia/paranoia_shotgun.cpp
+	paranoia/paranoia_turret.cpp
+	paranoia/paranoia_val.cpp
 	paranoia/paranoia_wpn.cpp
 	agrunt.cpp
 	airtank.cpp
@@ -81,7 +91,7 @@ set (SVDLL_SOURCES
 	genericmonster.cpp
 	ggrenade.cpp
 	globals.cpp
-	glock.cpp
+	#glock.cpp
 	gman.cpp
 	h_ai.cpp
 	h_battery.cpp
@@ -127,7 +137,7 @@ set (SVDLL_SOURCES
 	schedule.cpp
 	scientist.cpp
 	scripted.cpp
-	shotgun.cpp
+	#shotgun.cpp
 	singleplay_gamerules.cpp
 	skill.cpp
 	sound.cpp

@@ -19,12 +19,21 @@
 #include "pm_defs.h"
 #include "pmtrace.h"	
 #include "pm_shared.h"
+#include "eventscripts.h" // buz
+#include "grass.h" // buz
+#include "gl_renderer.h" // buz
+#include "gl_dlight.h" // buz
 
 void Game_AddObjects( void );
 
 extern vec3_t v_origin;
+extern vec3_t g_vSpread;
+extern int g_iGunMode;
 
 int g_iAlive = 1;
+int g_flashlight; // buz
+
+int GlowFilterEntities ( int type, struct cl_entity_s *ent, const char *modelname ); // buz
 
 extern "C"
 {
@@ -56,6 +65,20 @@ int DLLEXPORT HUD_AddEntity( int type, struct cl_entity_s *ent, const char *mode
 	default:
 		break;
 	}
+
+//	CONPRINT("addentity\n");
+
+//	if (ent->curstate.renderfx == 70) // buz
+//	{
+//		VectorAdd(ent->curstate.origin, v_origin, ent->curstate.origin);
+//	}
+
+	if (!GlowFilterEntities( type, ent, modelname )) // buz
+		return 0;
+
+	if (!RendererFilterEntities( type, ent, modelname )) // buz
+		return 0;
+	
 	// each frame every entity passes this function, so the overview hooks it to filter the overview entities
 	// in spectator mode:
 	// each frame every entity passes this function, so the overview hooks 
@@ -82,8 +105,11 @@ playerstate update in entity_state_t.  In order for these overrides to eventuall
 structure, we need to copy them into the state structure at this point.
 =========================
 */
+void RendererUpdateEntityList(); // buz
+
 void DLLEXPORT HUD_TxferLocalOverrides( struct entity_state_s *state, const struct clientdata_s *client )
 {
+	//CONPRINT("HUD_TxferLocalOverrides\n");
 	VectorCopy( client->origin, state->origin );
 
 	// Spectator
@@ -95,6 +121,11 @@ void DLLEXPORT HUD_TxferLocalOverrides( struct entity_state_s *state, const stru
 
 	// Fire prevention
 	state->iuser4 = client->iuser4;
+
+	state->vuser1 = client->vuser1;// buz: spread vector
+	state->vuser2 = client->vuser2;// buz: gun params
+
+	RendererUpdateEntityList(); // buz
 }
 
 /*
@@ -107,6 +138,7 @@ playerstate structure
 */
 void DLLEXPORT HUD_ProcessPlayerState( struct entity_state_s *dst, const struct entity_state_s *src )
 {
+	//CONPRINT("HUD_ProcessPlayerState\n");
 	// Copy in network data
 	VectorCopy( src->origin, dst->origin );
 	VectorCopy( src->angles, dst->angles );
@@ -158,7 +190,22 @@ void DLLEXPORT HUD_ProcessPlayerState( struct entity_state_s *dst, const struct 
 		g_iUser1 = src->iuser1;
 		g_iUser2 = src->iuser2;
 		g_iUser3 = src->iuser3;
+
+		// buz
+		g_vSpread = src->vuser1;
+		g_iGunMode = src->vuser2[0];
+		// test
+		//gEngfuncs.Con_Printf("received spread: %f\n", g_vSpread[0]);
 	}
+
+	// buz: get flashlight status
+	if (dst->effects & EF_DIMLIGHT)
+	{
+		g_flashlight = 1;
+	//	gEngfuncs.pEfxAPI->CL_AllocDlight (gEngfuncs.GetLocalPlayer()->index);
+	}
+	else
+		g_flashlight = 0;
 }
 
 /*
@@ -173,6 +220,7 @@ Because we can predict an arbitrary number of frames before the server responds 
 */
 void DLLEXPORT HUD_TxferPredictionData( struct entity_state_s *ps, const struct entity_state_s *pps, struct clientdata_s *pcd, const struct clientdata_s *ppcd, struct weapon_data_s *wd, const struct weapon_data_s *pwd )
 {
+//	CONPRINT("HUD_TxferPredictionData\n");
 	ps->oldbuttons				= pps->oldbuttons;
 	ps->flFallVelocity			= pps->flFallVelocity;
 	ps->iStepLeft				= pps->iStepLeft;
@@ -504,13 +552,50 @@ HUD_CreateEntities
 Gives us a chance to add additional entities to the render this frame
 =========================
 */
+cl_entity_t testent;
+
 void DLLEXPORT HUD_CreateEntities( void )
 {
 	// e.g., create a persistent cl_entity_t somewhere.
 	// Load an appropriate model into it ( gEngfuncs.CL_LoadModel )
 	// Call gEngfuncs.CL_CreateVisibleEntity to add it to the visedicts list
-/*
-#if TEST_IT
+
+	//CONPRINT("createentities\n");
+
+	// buz:
+	// эта клиентская энтитя используется для проверки уровня освещенности
+	int modelindex;
+	struct model_s *mod = gEngfuncs.CL_LoadModel( "models/can.mdl", &modelindex );
+	if (!mod || !modelindex)
+	{
+		gEngfuncs.Con_Printf("Cant load model for light testing entity\n");
+		return;
+	}
+
+	cl_entity_t *player = gEngfuncs.GetLocalPlayer();
+	if ( !player )
+	{
+		gEngfuncs.Con_Printf("Cant get local player (wow, how it is happened?)\n");
+		return;
+	}
+
+	testent = *player;
+	testent.index = 0;
+	testent.player = 0;
+	testent.model = mod;
+	testent.curstate.modelindex = modelindex;
+	testent.curstate.rendermode = kRenderTransTexture;
+	testent.curstate.renderfx = 60; // hack
+	testent.curstate.renderamt = 1;
+
+	testent.origin[2] += 40;
+
+	gEngfuncs.CL_CreateVisibleEntity( ET_NORMAL, &testent );
+
+	GrassCreateEntities(); // buz
+	
+	/*
+#if defined( TEST_IT )
 	MoveModel();
 #endif
 #if TRACE_TEST
@@ -530,6 +615,31 @@ void DLLEXPORT HUD_CreateEntities( void )
 	Game_AddObjects();
 
 	GetClientVoiceMgr()->CreateEntities();
+
+	RendererCreateEntities(); // buz
+}
+
+void DlightFlash(float *origin)
+{
+	dlight_t *dl;
+
+	dl = gEngfuncs.pEfxAPI->CL_AllocDlight (0);
+	dl->origin.x = origin[0];
+	dl->origin.y = origin[1];
+	dl->origin.z = origin[2];
+	dl->radius = 128;
+	dl->color.r = 180;
+	dl->color.g = 160;
+	dl->color.b = 120;
+	dl->die = gEngfuncs.GetClientTime() + 0.06;
+
+	DynamicLight *dl2 = MY_AllocDlight (0);
+	dl2->origin.x = origin[0];
+	dl2->origin.y = origin[1];
+	dl2->origin.z = origin[2];
+	dl2->radius = 128;
+	dl2->color = Vector(0.7f, 0.6f, 0.5f);
+	dl2->die = gEngfuncs.GetClientTime() + 0.06;
 }
 
 /*
@@ -542,19 +652,30 @@ fired during this frame, handle the event by it's tag ( e.g., muzzleflash, sound
 */
 void DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const struct cl_entity_s *entity )
 {
+	// buz test
+/*	gEngfuncs.Con_Printf("fired event by entity with floor color: %i, %i, %i, %i\n",
+		entity->cvFloorColor.r,
+		entity->cvFloorColor.g,
+		entity->cvFloorColor.b,
+		entity->cvFloorColor.a);*/
+	
 	switch( event->event )
 	{
 	case 5001:
 		gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[0], atoi( event->options ) );
+		DlightFlash((float *)&entity->attachment[0]);
 		break;
 	case 5011:
 		gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[1], atoi( event->options ) );
+		DlightFlash((float *)&entity->attachment[1]);
 		break;
 	case 5021:
 		gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[2], atoi( event->options ) );
+		DlightFlash((float *)&entity->attachment[2]);
 		break;
 	case 5031:
 		gEngfuncs.pEfxAPI->R_MuzzleFlash( (float *)&entity->attachment[3], atoi( event->options ) );
+		DlightFlash((float *)&entity->attachment[3]);
 		break;
 	case 5002:
 		gEngfuncs.pEfxAPI->R_SparkEffect( (float *)&entity->attachment[0], atoi( event->options ), -100, 100 );
@@ -563,6 +684,70 @@ void DLLEXPORT HUD_StudioEvent( const struct mstudioevent_s *event, const struct
 	case 5004:		
 		gEngfuncs.pfnPlaySoundByNameAtLocation( (char *)event->options, 1.0, (float *)&entity->attachment[0] );
 		break;
+	case 5005: // buz: left foot step (attach 3)
+		{
+			int contents = gEngfuncs.PM_PointContents( (float *)&entity->attachment[3], NULL );
+			if (contents == CONTENTS_WATER) // leg is in the water
+			{
+				int waterEntity = gEngfuncs.PM_WaterEntity( (float *)&entity->attachment[3] );
+				if ( waterEntity > 0 )	// water should be func_water entity
+				{
+					cl_entity_t *pwater = gEngfuncs.GetEntityByIndex( waterEntity );
+					if ( pwater && ( pwater->model != NULL ) )
+					{
+						if ((pwater->curstate.maxs[2] - entity->attachment[3][2]) < 16)
+						{
+							vec3_t vecNull(0, 0, 0);
+							vec3_t vecSrc((float *)&entity->attachment[3]);
+							vecSrc.z += 25;
+							int iPuff = gEngfuncs.pEventAPI->EV_FindModelIndex("sprites/wsplash_x.spr");
+							TEMPENTITY *wp = gEngfuncs.pEfxAPI->R_TempSprite(vecSrc, vecNull, 0.5, iPuff, kRenderTransAdd, kRenderFxNone, 1, 5, FTENT_SPRANIMATE);
+							wp->entity.curstate.framerate = 20;
+							//wp->entity.curstate.rendercolor.r = entity->cvFloorColor.r;
+							//wp->entity.curstate.rendercolor.g = entity->cvFloorColor.g;
+							//wp->entity.curstate.rendercolor.b = entity->cvFloorColor.b;							
+						}
+					}
+				}
+			}
+			break;
+		}
+	case 5015: // buz: right foot step (attach 2)
+		{
+			int contents = gEngfuncs.PM_PointContents( (float *)&entity->attachment[2], NULL );
+			if (contents == CONTENTS_WATER) // leg is in the water
+			{
+				int waterEntity = gEngfuncs.PM_WaterEntity( (float *)&entity->attachment[2] );
+				if ( waterEntity > 0 )	// water should be func_water entity
+				{
+					cl_entity_t *pwater = gEngfuncs.GetEntityByIndex( waterEntity );
+					if ( pwater && ( pwater->model != NULL ) )
+					{
+						if ((pwater->curstate.maxs[2] - entity->attachment[2][2]) < 16)
+						{
+							vec3_t vecNull(0, 0, 0);
+							vec3_t vecSrc((float *)&entity->attachment[2]);
+							vecSrc.z += 25;
+							int iPuff = gEngfuncs.pEventAPI->EV_FindModelIndex("sprites/wsplash_x.spr");
+							TEMPENTITY *wp = gEngfuncs.pEfxAPI->R_TempSprite(vecSrc, vecNull, 0.5, iPuff, kRenderTransAdd, kRenderFxNone, 1, 5, FTENT_SPRANIMATE);
+							wp->entity.curstate.framerate = 20;
+							//wp->entity.curstate.rendercolor.r = entity->cvFloorColor.r;
+							//wp->entity.curstate.rendercolor.g = entity->cvFloorColor.g;
+							//wp->entity.curstate.rendercolor.b = entity->cvFloorColor.b;
+						}
+					}
+				}
+			}
+			break;
+		}
+	case 5006: // buz: shell at 2nd attachment flying to 3rd
+		{
+			int shell = gEngfuncs.pEventAPI->EV_FindModelIndex ("models/shell.mdl");
+			vec3_t	VecDir = entity->attachment[2] - entity->attachment[1];
+			VecDir = VecDir * 10;
+			EV_EjectBrass ( (float *)&entity->attachment[1], VecDir, 0, shell, TE_BOUNCE_SHELL );
+			break;
+		}
 	default:
 		break;
 	}
@@ -588,6 +773,9 @@ void DLLEXPORT HUD_TempEntUpdate (
 	int			i;
 	TEMPENTITY	*pTemp, *pnext, *pprev;
 	float		/*freq,*/ gravity, gravitySlow, life, fastFreq;
+
+	//CONPRINT("HUD_TempEntUpdate\n");
+	RendererTentsUpdate(); // buz
 
 	// Nothing to simulate
 	if( !*ppTempEntActive )	

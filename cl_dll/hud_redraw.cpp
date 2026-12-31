@@ -20,10 +20,28 @@
 #include "hud.h"
 #include "cl_util.h"
 #include "triangleapi.h"
+#include "vgui_TeamFortressViewport.h"
+#include "vgui_hud.h"
+
+#ifndef M_PI
+#define M_PI		3.14159265358979323846	// matches value in gcc v2 math.h
+#endif
+
+// buz: for IsHardware check
+#include "r_studioint.h"
+#include "com_model.h"
+extern engine_studio_api_t IEngineStudio;
 
 #include "vgui_TeamFortressViewport.h"
+#include "vgui_paranoiatext.h"// buz
+#include "mp3.h" // buz
+#include "gl_renderer.h" // buz
 
 #define MAX_LOGO_FRAMES 56
+
+// buz: spread value
+vec3_t g_vSpread;
+int g_iGunMode;
 
 int grgLogoFrame[MAX_LOGO_FRAMES] =
 {
@@ -32,9 +50,10 @@ int grgLogoFrame[MAX_LOGO_FRAMES] =
 	29, 29, 29, 29, 29, 28, 27, 26, 25, 24, 30, 31 
 };
 
+void DrawBlurTest(float frametime); // buz
 extern int g_iVisibleMouse;
 
-float HUD_GetFOV( void );
+//float HUD_GetFOV( void ); buz
 
 extern cvar_t *sensitivity;
 
@@ -45,7 +64,21 @@ void CHud::Think( void )
 	GetScreenInfo(&m_scrinfo);
 
 	int newfov;
+	// buz: calc dead time
+	if (gHUD.m_Health.m_iHealth <= 0 && !m_flDeadTime)
+	{
+		m_flDeadTime = gEngfuncs.GetClientTime();
+	}
+
+	// Wargon: Исправление бага эффекта grayscale, остававшегося после загрузки из мертвого состояния.
+	if (gHUD.m_Health.m_iHealth > 0)
+	{
+		m_flDeadTime = 0;
+	}
+
+	float targetFOV;
 	HUDLIST *pList = m_pHudList;
+	static float lasttime = 0;
 
 	while( pList )
 	{
@@ -54,39 +87,58 @@ void CHud::Think( void )
 		pList = pList->pNext;
 	}
 
-	newfov = HUD_GetFOV();
-	if( newfov == 0 )
+	if		(g_iGunMode == 3)	targetFOV = 30;
+	else if	(g_iGunMode == 2)	targetFOV = 60;
+	else						targetFOV = 90;
+
+	static float lastFixedFov = 0;
+
+	if (m_flFOV < 0)
 	{
-		m_iFOV = default_fov->value;
+		m_flFOV = targetFOV;
+		lasttime = gEngfuncs.GetClientTime();
+		lastFixedFov = m_flFOV;
 	}
 	else
 	{
-		m_iFOV = newfov;
+		float curtime = gEngfuncs.GetClientTime();
+		float mod = targetFOV - m_flFOV;
+		if (mod < 0) mod *= -1;
+		if (mod < 30) mod = 30;
+		if (g_iGunMode == 3 || lastFixedFov == 30) mod *= 2; // хаками халфа полнится (c)
+		mod /= 30;
+
+		if (m_flFOV < targetFOV) {
+			m_flFOV += (curtime - lasttime) * m_pZoomSpeed->value * mod;
+			if (m_flFOV > targetFOV)
+			{
+				m_flFOV = targetFOV;
+				lastFixedFov = m_flFOV;
+			}
+		}
+		else if (m_flFOV > targetFOV) {
+			m_flFOV -= (curtime - lasttime) * m_pZoomSpeed->value * mod;
+			if (m_flFOV < targetFOV)
+			{
+				m_flFOV = targetFOV;
+				lastFixedFov = m_flFOV;
+			}
+		}
+		lasttime = curtime;
 	}
 
-	// the clients fov is actually set in the client data update section of the hud
+	m_iFOV = m_flFOV;
+
 	// Set a new sensitivity
-	if( m_iFOV == default_fov->value )
-	{
+	if ( m_iFOV == 90)//default_fov->value )// buz: turn off
+	{  
 		// reset to saved sensitivity
 		m_flMouseSensitivity = 0;
 	}
 	else
 	{
 		// set a new sensitivity that is proportional to the change from the FOV default
-		m_flMouseSensitivity = sensitivity->value * ((float)newfov / Q_max( default_fov->value, 90 )) * CVAR_GET_FLOAT("zoom_sensitivity_ratio");
-	}
-
-	// think about default fov
-	if( m_iFOV == 0 )
-	{
-		// only let players adjust up in fov,  and only if they are not overriden by something else
-		m_iFOV = Q_max( default_fov->value, 90 );  
-	}
-
-	if( gEngfuncs.IsSpectateOnly() )
-	{
-		m_iFOV = gHUD.m_Spectator.GetFOV(); // default_fov->value;
+		m_flMouseSensitivity = sensitivity->value * (m_flFOV / (float)90) * CVAR_GET_FLOAT("zoom_sensitivity_ratio");
 	}
 }
 
@@ -97,15 +149,34 @@ extern float g_fEndDist;
 //extern int g_iFinalStartDist;
 extern int g_iFinalEndDist;
 
+void OrthoGasMask(void); // buz
+void OrthoScope(void); // buz
+void OrthoVGUI(void); // buz
+void ApplyPostEffects(); // buz
+extern vec3_t g_CrosshairAngle; // buz
+extern int g_HeadShieldState; // buz
+
+
 // Redraw
 // step through the local data,  placing the appropriate graphics & text as appropriate
 // returns 1 if they've changed, 0 otherwise
 int CHud::Redraw( float flTime, int intermission )
 {
+	ApplyPostEffects(); // buz
+
+#ifdef _WIN32
+	gMP3.Frame();
+#else
+#warning "TODO"
+#endif
+
+
 	m_fOldTime = m_flTime;	// save time of previous redraw
 	m_flTime = flTime;
 	m_flTimeDelta = (double)(m_flTime - m_fOldTime);
 	static float m_flShotTime = 0;
+
+	DrawBlurTest(m_flTimeDelta);
 
 	//LRC - handle fog fading effects. (is this the right place for it?)
 	if (g_fFadeDuration)
@@ -128,6 +199,26 @@ int CHud::Redraw( float flTime, int intermission )
 	if( m_flTimeDelta < 0 )
 		m_flTimeDelta = 0;
 
+	// buz: draw gasmask
+	if (m_iGasMask)
+	{
+		if (IEngineStudio.IsHardware())
+			OrthoGasMask();
+		else
+			DrawHudString(XRES(10), YRES(350), XRES(600), "Using Gas Mask", 180, 180, 180);
+	}
+
+	if (g_iGunMode == 3) // buz: special sniper scope
+	{
+		if (IEngineStudio.IsHardware())
+			OrthoScope();
+	}
+
+	if (!IEngineStudio.IsHardware() && g_HeadShieldState != 1)
+		DrawHudString(XRES(10), YRES(350), XRES(600), "Using Head Shield", 180, 180, 180);	
+
+	OrthoVGUI(); // buz: panels background
+
 	// Bring up the scoreboard during intermission
 	if (gViewPort)
 	{
@@ -137,7 +228,7 @@ int CHud::Redraw( float flTime, int intermission )
 			m_iIntermission = intermission;
 			gViewPort->HideCommandMenu();
 			gViewPort->HideScoreBoard();
-			gViewPort->UpdateSpectatorPanel();
+//			gViewPort->UpdateSpectatorPanel();
 		}
 		else if( !m_iIntermission && intermission )
 		{
@@ -146,7 +237,7 @@ int CHud::Redraw( float flTime, int intermission )
 			gViewPort->HideVGUIMenu();
 			if (UseVguiScoreBoard())
 				gViewPort->ShowScoreBoard();
-			gViewPort->UpdateSpectatorPanel();
+//			gViewPort->UpdateSpectatorPanel();
 			// Take a screenshot if the client's got the cvar set
 			if( CVAR_GET_FLOAT( "hud_takesshots" ) != 0 )
 				m_flShotTime = flTime + 1.0;	// Take a screenshot in a second
@@ -207,6 +298,40 @@ int CHud::Redraw( float flTime, int intermission )
 
 		SPR_DrawAdditive( i, x, y, NULL );
 	}
+
+	// buz: draw crosshair
+	if ((g_vSpread[0] && g_iGunMode != 3 && m_SpecTank_on == 0) && gHUD.m_pCvarDraw->value) // Wargon: Прицел рисуется только если hud_draw = 1.
+	{
+		if (gViewPort && gViewPort->m_pParanoiaText && gViewPort->m_pParanoiaText->isVisible())
+			return 1;
+
+		int barsize = XRES(g_iGunMode == 1 ? 9 : 6); 
+		int hW = ScreenWidth / 2;
+		int hH = ScreenHeight / 2;
+		float mod = (1/(tan(M_PI/180*(m_iFOV/2))));
+		int dir = ((g_vSpread[0] * hW) / 500) * mod;
+	//	gEngfuncs.Con_Printf("mod is %f, %d\n", mod, m_iFOV);
+
+		if (g_CrosshairAngle[0] != 0 || g_CrosshairAngle[1] != 0)
+		{
+			// adjust for autoaim
+			hW -= g_CrosshairAngle[1] * (ScreenWidth / m_iFOV);
+			hH -= g_CrosshairAngle[0] * (ScreenWidth / m_iFOV);
+		}		
+
+		// g_vSpread[2] - is redish [0..500]
+		// gEngfuncs.Con_Printf("received spread: %f\n", g_vSpread[2]);
+		int c = 255 - (g_vSpread[2] * 0.5);
+
+		FillRGBA(hW - dir - barsize, hH, barsize, 1, 255, c, c, 200);
+		FillRGBA(hW + dir, hH, barsize, 1, 255, c, c, 200);
+		FillRGBA(hW, hH - dir - barsize, 1, barsize, 255, c, c, 200);
+		FillRGBA(hW, hH + dir, 1, barsize, 255, c, c, 200);	
+		
+	//	FillRGBA(hW - dir, hH - dir, dir*2, dir*2, 20, 150, 20, 100);
+	}
+
+	RendererDrawHud();
 
 	/*
 	if( g_iVisibleMouse )
@@ -448,4 +573,48 @@ void CHud::DrawDarkRectangle( int x, int y, int wide, int tall )
 	FillRGBA( x, y, 1, tall - 1, 255, 140, 0, 255 );
 	FillRGBA( x + wide - 1, y + 1, 1, tall - 1, 255, 140, 0, 255 );
 	FillRGBA( x, y + tall - 1, wide - 1, 1, 255, 140, 0, 255 );
+}
+// buz
+void DrawBlurTest(float frametime)
+{
+	static int blurstate = 0;
+	if (cv_blurtest->value && frametime)
+	{
+		if (!gl.IsGLAllowed())
+		{
+			gEngfuncs.Con_Printf("GL effects are not allowed\n");
+			gEngfuncs.Cvar_SetValue( "gl_blurtest", 0 );
+			return;
+		}
+
+		GLint val_r, val_g, val_b;
+		gl.glGetIntegerv(GL_ACCUM_RED_BITS, &val_r);
+		gl.glGetIntegerv(GL_ACCUM_GREEN_BITS, &val_g);
+		gl.glGetIntegerv(GL_ACCUM_BLUE_BITS, &val_b);
+		if (!val_r || !val_g || !val_b)
+		{
+			gEngfuncs.Con_Printf("Accumulation buffer is not present\n");
+			gEngfuncs.Cvar_SetValue( "gl_blurtest", 0 );
+			return;
+		}
+
+		if (!blurstate) // load entire screen first time
+		{
+			gl.glAccum(GL_LOAD, 1.0);
+		}
+		else
+		{
+			float blur = cv_blurtest->value * frametime;
+			if (blur < 0) blur = 0;
+			if (blur > 1) blur = 1;
+
+			gl.glReadBuffer(GL_BACK);
+			gl.glAccum(GL_MULT, 1 - blur); // scale contents of accumulation buffer
+			gl.glAccum(GL_ACCUM, blur); // add screen contents
+			gl.glAccum(GL_RETURN, 1); // read result back
+		}
+		blurstate = 1;
+	}
+	else
+		blurstate = 0;
 }

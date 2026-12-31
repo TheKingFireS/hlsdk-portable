@@ -25,6 +25,9 @@
 
 #include "vgui_int.h"
 #include "vgui_TeamFortressViewport.h"
+#include "vgui_SchemeManager.h"
+#include "log.h" // buz
+#include "exception.h" // buz
 
 extern "C"
 {
@@ -33,9 +36,14 @@ extern "C"
 
 #include <string.h>
 #include "vcs_info.h"
+#include "interface.h"
+#include "mp3.h"
+
+#define DLLEXPORT EXPORT
 
 cl_enginefunc_t gEngfuncs;
 CHud gHUD;
+CMP3 gMP3;
 TeamFortressViewport *gViewPort = NULL;
 mobile_engfuncs_t *gMobileEngfuncs = NULL;
 
@@ -222,6 +230,13 @@ the hud variables.
 
 void DLLEXPORT HUD_Init( void )
 {
+	SetupLogging (); // buz
+
+#ifdef _WIN32
+	// buz: enable CrashRpt library
+	LoadCrashRpt();
+#endif
+
 	InitInput();
 	gHUD.Init();
 	Scheme_Init();

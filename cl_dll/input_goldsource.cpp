@@ -872,6 +872,20 @@ void GoldSourceInput::IN_MouseMove ( float frametime, usercmd_t *cmd)
 		// Apply custom mouse scaling/acceleration
 		IN_ScaleMouse( &mouse_x, &mouse_y );
 
+		// buz: slower turning when in sniper mode
+		if( gHUD.m_iFOV < 90 )
+		{
+			mouse_x *= 0.5f;
+			mouse_y *= 0.5f;
+		}
+
+		// buz: remove turning if DEAD!
+		if( CL_IsDead() )
+		{
+			mouse_x = 0;
+			mouse_y = 0;
+		}
+
 		// add mouse X/Y movement to cmd
 		if ( (in_strafe.state & 1) || (lookstrafe->value && (in_mlook.state & 1) ))
 			cmd->sidemove += m_side->value * mouse_x;

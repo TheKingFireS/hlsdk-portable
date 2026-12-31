@@ -10,6 +10,7 @@
 
 #include "hud.h"
 #include "cl_util.h"
+#include "parsemsg.h" // buz
 #include "const.h"
 #include "com_model.h"
 #include "studio.h"
@@ -28,8 +29,14 @@
 #include "StudioModelRenderer.h"
 #include "GameStudioModelRenderer.h"
 
+#include "gl_renderer.h"
+
 // Global engine <-> studio model rendering code interface
 engine_studio_api_t IEngineStudio;
+
+// buz: освещение пола, где стоит игрок
+vec3_t	gLighting;
+float	gLightLevel;
 
 /////////////////////
 // Implementation of CStudioModelRenderer.h
@@ -636,6 +643,10 @@ void CStudioModelRenderer::StudioCalcRotations( float pos[][3], vec4_t *q, mstud
 	// add in programtic controllers
 	pbone = (mstudiobone_t *)( (byte *)m_pStudioHeader + m_pStudioHeader->boneindex );
 
+	// buz: хак, позволяющий не интерполировать контроллеры для стационарного пулемета
+	if (m_pCurrentEntity->curstate.renderfx == 51)
+		dadt = 1;
+
 	StudioCalcBoneAdj( dadt, adj, m_pCurrentEntity->curstate.controller, m_pCurrentEntity->latched.prevcontroller, m_pCurrentEntity->mouth.mouthopen );
 
 	for( i = 0; i < m_pStudioHeader->numbones; i++, pbone++, panim++ )
@@ -1077,6 +1088,15 @@ void CStudioModelRenderer::StudioMergeBones( model_t *m_pSubModel )
 	}
 }
 
+
+extern vec3_t	render_origin; // buz
+extern vec3_t sky_origin;
+extern vec3_t sky_world_origin;
+extern float  sky_speed;
+
+extern int skylight_amb;
+extern int skylight_shade;
+
 /*
 ====================
 StudioDrawModel
@@ -1129,14 +1149,29 @@ int CStudioModelRenderer::StudioDrawModel( int flags )
 	m_pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata( m_pRenderModel );
 	IEngineStudio.StudioSetHeader( m_pStudioHeader );
 	IEngineStudio.SetRenderModel( m_pRenderModel );
+	if (cv_renderer->value && cv_nsr->value) GL_SetupTextureHeader(); // buz
 
 	StudioSetUpTransform( 0 );
 
 	if( flags & STUDIO_RENDER )
 	{
-		// see if the bounding box lets us trivially reject, also sets
-		if( !IEngineStudio.StudioCheckBBox() )
-			return 0;
+		// buz
+		if (m_pCurrentEntity->curstate.renderfx == 70)
+		{
+			if (!gl.IsGLAllowed())
+				return 0;
+
+			if (!gl.Paranoia_hacks)
+				return 0; // dont draw skybox entites, DepthRange will be incorrect
+
+			// FIXME: check bbox for sky models
+		}
+		else
+		{
+			// see if the bounding box lets us trivially reject
+			if( !IEngineStudio.StudioCheckBBox() )
+				return 0;
+		}
 
 		( *m_pModelsDrawn )++;
 		( *m_pStudioModelCount )++; // render data cache cookie
@@ -1170,21 +1205,98 @@ int CStudioModelRenderer::StudioDrawModel( int flags )
 
 	if( flags & STUDIO_RENDER )
 	{
-		lighting.plightvec = dir;
-		IEngineStudio.StudioDynamicLight( m_pCurrentEntity, &lighting );
+		// buz: use for light checker normal light calculation..
+		if (cv_renderer->value && cv_nsr->value && m_pCurrentEntity->curstate.renderfx != 60)
+		{
+			GL_SetupLighting(); // buz
+		}
+		else
+		{
+			lighting.plightvec = dir;
+			IEngineStudio.StudioDynamicLight( m_pCurrentEntity, &lighting );
+			IEngineStudio.StudioEntityLight( &lighting );
 
-		IEngineStudio.StudioEntityLight( &lighting );
+			// buz: копируем освещенность в глобальный вектор
+			if (m_pCurrentEntity->curstate.renderfx == 60)
+			{
+				VectorCopy(lighting.color, gLighting);
+				gLightLevel = (float)lighting.shadelight / 192;
+				return 0;
+			}
 
-		// model and frame independant
-		IEngineStudio.StudioSetupLighting( &lighting );
+			// buz: apply custom lighting to sky models
+			if (m_pCurrentEntity->curstate.renderfx == 70)
+			{
+				if (skylight_amb != -1) lighting.ambientlight = skylight_amb;
+				if (skylight_shade != -1) lighting.shadelight = skylight_shade;
+			}
 
-		// get remap colors
-		m_nTopColor = m_pCurrentEntity->curstate.colormap & 0xFF;
-		m_nBottomColor = ( m_pCurrentEntity->curstate.colormap & 0xFF00 ) >> 8;
+			// model and frame independant
+			IEngineStudio.StudioSetupLighting (&lighting);
 
-		IEngineStudio.StudioSetRemapColors( m_nTopColor, m_nBottomColor );
+			// get remap colors
+			m_nTopColor = m_pCurrentEntity->curstate.colormap & 0xFF;
+			m_nBottomColor = (m_pCurrentEntity->curstate.colormap & 0xFF00) >> 8;
 
-		StudioRenderModel();
+			IEngineStudio.StudioSetRemapColors( m_nTopColor, m_nBottomColor );
+		}
+
+		// buz
+		if (m_pCurrentEntity->curstate.renderfx == 70)
+		{
+			vec3_t trans = render_origin - sky_origin;
+			if (sky_speed)
+				trans = trans - (render_origin - sky_world_origin) / sky_speed;
+
+			gl.glTranslatef(trans[0], trans[1], trans[2]);
+			gl.glDepthRange (0.8, 0.9);
+
+			StudioRenderModel( );
+
+			gl.glTranslatef(-trans[0], -trans[1], -trans[2]);
+			gl.glDepthRange (0, 0.8);
+		}
+		else
+		{
+			StudioRenderModel( );
+		}
+
+		if ((m_pCurrentEntity->curstate.renderfx == 50) ||
+			(m_pCurrentEntity->curstate.renderfx == 49)) // buz test
+		{
+			cl_entity_t saveent = *m_pCurrentEntity;
+			model_t *pweaponmodel;
+
+			switch (m_pCurrentEntity->curstate.renderfx)
+			{
+			default:
+			case 50: pweaponmodel = IEngineStudio.Mod_ForName("models/mask.mdl", 1); break;
+			case 49: pweaponmodel = IEngineStudio.Mod_ForName("models/zombie_eyes.mdl", 1); break;
+			}
+
+			m_pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata (pweaponmodel);
+			IEngineStudio.StudioSetHeader( m_pStudioHeader );
+			if (cv_renderer->value && cv_nsr->value) GL_SetupTextureHeader(); // buz
+
+			StudioMergeBones( pweaponmodel);
+
+			lighting.ambientlight = 128;
+			lighting.shadelight = 192;
+
+			if (cv_renderer->value && cv_nsr->value) GL_SetupLighting(); // buz
+			else IEngineStudio.StudioSetupLighting (&lighting);
+
+			gEngfuncs.pTriAPI->RenderMode( kRenderTransAdd );
+			m_pCurrentEntity->curstate.renderamt = 255;				
+
+			StudioRenderModel();
+
+			gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+
+			StudioCalcAttachments();
+
+			*m_pCurrentEntity = saveent;
+		}
 	}
 
 
@@ -1236,19 +1348,25 @@ int CStudioModelRenderer::StudioDrawModel( int flags )
 
 		if (flags & STUDIO_RENDER)
 		{
-			lighting.plightvec = dir;
-			IEngineStudio.StudioDynamicLight(m_pCurrentEntity, &lighting );
+			if (cv_renderer->value && cv_nsr->value)
+			{
+				GL_SetupLighting(); // buz
+			}
+			else
+			{
+				lighting.plightvec = dir;
+				IEngineStudio.StudioDynamicLight(m_pCurrentEntity, &lighting );
+				IEngineStudio.StudioEntityLight( &lighting );
 
-			IEngineStudio.StudioEntityLight( &lighting );
+				// model and frame independant
+				IEngineStudio.StudioSetupLighting (&lighting);
 
-			// model and frame independant
-			IEngineStudio.StudioSetupLighting (&lighting);
+				// get remap colors
+				m_nTopColor = m_pCurrentEntity->curstate.colormap & 0xFF;
+				m_nBottomColor = (m_pCurrentEntity->curstate.colormap & 0xFF00) >> 8;
 
-			// get remap colors
-			m_nTopColor = m_pCurrentEntity->curstate.colormap & 0xFF;
-			m_nBottomColor = (m_pCurrentEntity->curstate.colormap & 0xFF00) >> 8;
-
-			IEngineStudio.StudioSetRemapColors( m_nTopColor, m_nBottomColor );
+				IEngineStudio.StudioSetRemapColors( m_nTopColor, m_nBottomColor );
+			}
 
 			StudioRenderModel( );
 		}
@@ -1464,6 +1582,7 @@ int CStudioModelRenderer::StudioDrawPlayer( int flags, entity_state_t *pplayer )
 	m_pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata( m_pRenderModel );
 	IEngineStudio.StudioSetHeader( m_pStudioHeader );
 	IEngineStudio.SetRenderModel( m_pRenderModel );
+	if (cv_renderer->value && cv_nsr->value) GL_SetupTextureHeader(); // buz
 
 	if( pplayer->gaitsequence )
 	{
@@ -1543,13 +1662,19 @@ int CStudioModelRenderer::StudioDrawPlayer( int flags, entity_state_t *pplayer )
 			m_pCurrentEntity->curstate.body = 1; // force helmet
 		}
 
-		lighting.plightvec = dir;
-		IEngineStudio.StudioDynamicLight( m_pCurrentEntity, &lighting );
+		if (cv_renderer->value && cv_nsr->value)
+		{
+			GL_SetupLighting(); // buz
+		}
+		else
+		{
+			lighting.plightvec = dir;
+			IEngineStudio.StudioDynamicLight( m_pCurrentEntity, &lighting );
+			IEngineStudio.StudioEntityLight( &lighting );
 
-		IEngineStudio.StudioEntityLight( &lighting );
-
-		// model and frame independant
-		IEngineStudio.StudioSetupLighting( &lighting );
+			// model and frame independant
+			IEngineStudio.StudioSetupLighting( &lighting );
+		}
 
 		m_pPlayerInfo = IEngineStudio.PlayerInfo( m_nPlayerIndex );
 
@@ -1578,10 +1703,12 @@ int CStudioModelRenderer::StudioDrawPlayer( int flags, entity_state_t *pplayer )
 
 			m_pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata( pweaponmodel );
 			IEngineStudio.StudioSetHeader( m_pStudioHeader );
+			if (cv_renderer->value && cv_nsr->value) GL_SetupTextureHeader(); // buz
 
 			StudioMergeBones( pweaponmodel );
 
-			IEngineStudio.StudioSetupLighting( &lighting );
+			if (cv_renderer->value && cv_nsr->value) GL_SetupLighting(); // buz
+			else IEngineStudio.StudioSetupLighting( &lighting );
 
 			StudioRenderModel();
 
@@ -1653,7 +1780,11 @@ void CStudioModelRenderer::StudioRenderModel( void )
 	}
 	else
 	{
+	//	gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture ); // buz tests
+	//	m_pCurrentEntity->curstate.renderamt = 60;
+	//	m_pCurrentEntity->curstate.rendermode = kRenderTransTexture;
 		StudioRenderFinal();
+	//	gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
 	}
 }
 
@@ -1714,7 +1845,9 @@ void CStudioModelRenderer::StudioRenderFinal_Hardware( void )
 	int rendermode;
 
 	rendermode = IEngineStudio.GetForceFaceFlags() ? kRenderTransAdd : m_pCurrentEntity->curstate.rendermode;
-	IEngineStudio.SetupRenderer( rendermode );
+
+	if (cv_renderer->value && cv_nsr->value) GL_SetupRenderer( rendermode ); // buz
+	else IEngineStudio.SetupRenderer( rendermode );
 
 	if( m_pCvarDrawEntities->value == 2 )
 	{
@@ -1728,7 +1861,10 @@ void CStudioModelRenderer::StudioRenderFinal_Hardware( void )
 	{
 		for( i = 0; i < m_pStudioHeader->numbodyparts; i++ )
 		{
-			IEngineStudio.StudioSetupModel( i, (void **)&m_pBodyPart, (void **)&m_pSubModel );
+			if (cv_renderer->value && cv_nsr->value) // buz
+				GL_SetupModel( i );
+			else
+				IEngineStudio.StudioSetupModel( i, (void **)&m_pBodyPart, (void **)&m_pSubModel );
 
 			if( m_fDoInterp )
 			{
@@ -1737,8 +1873,12 @@ void CStudioModelRenderer::StudioRenderFinal_Hardware( void )
 			}
 
 			IEngineStudio.GL_SetRenderMode( rendermode );
-			IEngineStudio.StudioDrawPoints();
-			IEngineStudio.GL_StudioDrawShadow();
+
+			if (cv_renderer->value && cv_nsr->value) // buz
+				GL_DrawPoints();
+			else
+				IEngineStudio.StudioDrawPoints();
+				//IEngineStudio.GL_StudioDrawShadow();
 		}
 	}
 
@@ -1749,12 +1889,14 @@ void CStudioModelRenderer::StudioRenderFinal_Hardware( void )
 		gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
 	}
 
+	// buz: why they didn't put this in hardware renderer?
 	if( m_pCvarDrawEntities->value == 5 )
 	{
 		IEngineStudio.StudioDrawAbsBBox();
 	}
 
-	IEngineStudio.RestoreRenderer();
+	if (cv_renderer->value && cv_nsr->value) GL_RestoreRenderer(); // buz
+	else IEngineStudio.RestoreRenderer();
 }
 
 /*
@@ -1773,4 +1915,244 @@ void CStudioModelRenderer::StudioRenderFinal( void )
 	{
 		StudioRenderFinal_Software();
 	}
+}
+
+/*
+=========================
+buzer's additional model renderer experiment
+=========================
+*/
+#define SHIELD_ON	0
+#define SHIELD_OFF	1
+#define SHIELD_TURNING_ON	2
+#define SHIELD_TURNING_OFF	3
+
+#define SHIELDANIM_IDLE 0
+#define SHIELDANIM_DRAW 1
+#define SHIELDANIM_HOLSTER 2
+
+cl_entity_t g_HeadShieldEnt;
+extern vec3_t v_origin, v_angles;
+int g_HeadShieldState;
+float g_HeadShieldSwitchTime;
+
+int CStudioModelRenderer::StudioDrawHeadShield( void )
+{
+	alight_t lighting;
+	vec3_t dir;
+//	int savedDoInterp;
+	
+	g_HeadShieldEnt.model = IEngineStudio.Mod_ForName("models/v_headshield.mdl", 1);
+	VectorCopy( v_origin, g_HeadShieldEnt.origin );
+	VectorCopy( v_origin, g_HeadShieldEnt.curstate.origin );
+	VectorCopy( v_angles, g_HeadShieldEnt.angles );
+	VectorCopy( v_angles, g_HeadShieldEnt.curstate.angles );
+	g_HeadShieldEnt.angles[PITCH] *= -1;
+	g_HeadShieldEnt.curstate.angles[PITCH] *= -1;
+
+//	savedDoInterp = m_fDoInterp;
+//	m_fDoInterp = 0;
+
+	m_pCurrentEntity = &g_HeadShieldEnt;
+	IEngineStudio.GetTimes( &m_nFrameCount, &m_clTime, &m_clOldTime );
+	IEngineStudio.GetViewInfo( m_vRenderOrigin, m_vUp, m_vRight, m_vNormal );
+	IEngineStudio.GetAliasScale( &m_fSoftwareXScale, &m_fSoftwareYScale );
+
+	m_pRenderModel = m_pCurrentEntity->model;
+	m_pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata (m_pRenderModel);
+	IEngineStudio.StudioSetHeader( m_pStudioHeader );
+	IEngineStudio.SetRenderModel( m_pRenderModel );
+	if (cv_renderer->value && cv_nsr->value) GL_SetupTextureHeader(); // buz
+
+	StudioSetUpTransform( 0 );
+
+	(*m_pModelsDrawn)++;
+	(*m_pStudioModelCount)++; // render data cache cookie
+
+	if (m_pStudioHeader->numbodyparts == 0)
+		return 1;
+
+	StudioSetupBones( );
+	StudioSaveBones( );
+
+	if (cv_renderer->value && cv_nsr->value)
+	{
+		GL_SetupLighting(); // buz
+	}
+	else
+	{
+		lighting.plightvec = dir;
+		IEngineStudio.StudioDynamicLight(m_pCurrentEntity, &lighting );
+		IEngineStudio.StudioEntityLight( &lighting );
+
+		// model and frame independant
+		IEngineStudio.StudioSetupLighting (&lighting);
+
+		// get remap colors
+		m_nTopColor = m_pCurrentEntity->curstate.colormap & 0xFF;
+		m_nBottomColor = (m_pCurrentEntity->curstate.colormap & 0xFF00) >> 8;
+
+		IEngineStudio.StudioSetRemapColors( m_nTopColor, m_nBottomColor );
+	}
+
+//	gEngfuncs.pTriAPI->RenderMode( kRenderTransAlpha );
+	StudioRenderModel( );
+//	gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+//	m_fDoInterp = savedDoInterp;
+
+	return 1;
+}
+
+// buz - head shield message
+int __MsgFunc_HeadShield(const char *pszName, int iSize, void *pbuf)
+{
+	studiohdr_t *pStudioHeader;
+	mstudioseqdesc_t *pseq;
+
+	BEGIN_READ( pbuf, iSize );
+	
+	// 0 is OFF; 1 is ON; 2 is fast switch to ON
+	switch (READ_BYTE())
+	{
+	case 0:
+		g_HeadShieldState = SHIELD_TURNING_OFF;
+		g_HeadShieldEnt.curstate.animtime = gEngfuncs.GetClientTime();
+		g_HeadShieldEnt.curstate.sequence = SHIELDANIM_HOLSTER;
+
+		// get animation length in seconds
+		pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata (IEngineStudio.Mod_ForName("models/v_headshield.mdl", 1));
+		pseq = (mstudioseqdesc_t *)((byte *)pStudioHeader + pStudioHeader->seqindex) + SHIELDANIM_HOLSTER;
+		g_HeadShieldSwitchTime = gEngfuncs.GetClientTime() + (pseq->numframes / pseq->fps);
+		break;
+
+	case 1:
+		g_HeadShieldState = SHIELD_TURNING_ON;
+		g_HeadShieldEnt.curstate.animtime = gEngfuncs.GetClientTime();
+		g_HeadShieldEnt.curstate.sequence = SHIELDANIM_DRAW;
+
+		// get animation length in seconds
+		pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata (IEngineStudio.Mod_ForName("models/v_headshield.mdl", 1));
+		pseq = (mstudioseqdesc_t *)((byte *)pStudioHeader + pStudioHeader->seqindex) + SHIELDANIM_DRAW;
+		g_HeadShieldSwitchTime = gEngfuncs.GetClientTime() + (pseq->numframes / pseq->fps);
+		break;
+
+	case 2:
+		g_HeadShieldState = SHIELD_ON;
+		g_HeadShieldEnt.curstate.animtime = gEngfuncs.GetClientTime();
+		g_HeadShieldEnt.curstate.sequence = SHIELDANIM_IDLE;
+	}
+	return 1;
+}
+
+void ResetHeadShield( void ) // buz
+{
+	memset(&g_HeadShieldEnt, 0, sizeof(cl_entity_t));
+	g_HeadShieldEnt.curstate.framerate = 1;
+	g_HeadShieldState = SHIELD_OFF;
+	g_HeadShieldSwitchTime = 0;
+}
+
+void InitHeadShield( void ) // buz
+{
+	HOOK_MESSAGE(HeadShield);
+}
+
+int HeadShieldThink( void ) // buz: return 1 to draw shield
+{
+//	gEngfuncs.Con_Printf("shield state: %d\n", g_HeadShieldState); // test
+	float time = gEngfuncs.GetClientTime();
+
+	switch (g_HeadShieldState)
+	{
+	case SHIELD_OFF:
+	default:
+		return 0;
+
+	case SHIELD_ON:
+		return 1;
+
+	case SHIELD_TURNING_ON:
+		if (time > g_HeadShieldSwitchTime)
+		{
+			g_HeadShieldState = SHIELD_ON;
+			g_HeadShieldEnt.curstate.animtime = time;
+			g_HeadShieldEnt.curstate.sequence = SHIELDANIM_IDLE;
+		}
+		return 1;
+
+	case SHIELD_TURNING_OFF:
+		if (time > g_HeadShieldSwitchTime)
+		{
+			g_HeadShieldState = SHIELD_OFF;
+			return 0;
+		}
+		else
+			return 1;
+	}
+}
+
+
+
+
+// buz
+int CStudioModelRenderer::StudioDrawCustomEntity(cl_entity_t *ent, int amb, int shade)
+{
+	alight_t lighting;
+	vec3_t dir;
+//	int savedDoInterp;
+//	savedDoInterp = m_fDoInterp;
+//	m_fDoInterp = 0;
+
+	m_pCurrentEntity = ent;
+	IEngineStudio.GetTimes( &m_nFrameCount, &m_clTime, &m_clOldTime );
+	IEngineStudio.GetViewInfo( m_vRenderOrigin, m_vUp, m_vRight, m_vNormal );
+	IEngineStudio.GetAliasScale( &m_fSoftwareXScale, &m_fSoftwareYScale );
+
+	m_pRenderModel = m_pCurrentEntity->model;
+	m_pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata (m_pRenderModel);
+	IEngineStudio.StudioSetHeader( m_pStudioHeader );
+	IEngineStudio.SetRenderModel( m_pRenderModel );
+	if (cv_renderer->value && cv_nsr->value) GL_SetupTextureHeader(); // buz
+
+	StudioSetUpTransform( 0 );
+
+	(*m_pModelsDrawn)++;
+	(*m_pStudioModelCount)++; // render data cache cookie
+
+	if (m_pStudioHeader->numbodyparts == 0)
+		return 1;
+
+	StudioSetupBones( );
+	StudioSaveBones( );
+
+	if (cv_renderer->value && cv_nsr->value)
+	{
+		GL_SetupLighting(); // buz
+	}
+	else
+	{
+		lighting.plightvec = dir;
+		IEngineStudio.StudioDynamicLight(m_pCurrentEntity, &lighting );
+		IEngineStudio.StudioEntityLight( &lighting );
+
+		if (amb != -1) lighting.ambientlight = amb;
+		if (shade != -1) lighting.shadelight = shade;
+		//	CONPRINT("amb: %d, shade: %d\n", lighting.ambientlight, lighting.shadelight);
+
+		// model and frame independant
+		IEngineStudio.StudioSetupLighting (&lighting);
+
+		// get remap colors
+		m_nTopColor = m_pCurrentEntity->curstate.colormap & 0xFF;
+		m_nBottomColor = (m_pCurrentEntity->curstate.colormap & 0xFF00) >> 8;
+
+		IEngineStudio.StudioSetRemapColors( m_nTopColor, m_nBottomColor );
+	}
+
+//	gEngfuncs.pTriAPI->RenderMode( kRenderTransAlpha );
+	StudioRenderModel( );
+//	gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+//	m_fDoInterp = savedDoInterp;
+
+	return 1;
 }

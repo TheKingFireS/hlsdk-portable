@@ -34,10 +34,11 @@ float GetSkillCvar( const char *pName )
 
 	flValue = CVAR_GET_FLOAT( szBuffer );
 
-	if( flValue <= 0 )
-	{
-		ALERT( at_console, "\n\n** GetSkillCVar Got a zero for %s **\n\n", szBuffer );
-	}
+	// Wargon: uncomment if needed. skill.cfg has zero for disabled skills.
+	//if( flValue <= 0 )
+	//{
+		//ALERT( at_console, "\n\n** GetSkillCVar Got a zero for %s **\n\n", szBuffer );
+	//}
 
 	return flValue;
 }

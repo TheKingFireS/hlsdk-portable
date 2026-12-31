@@ -280,14 +280,14 @@ void ScorePanel::Update()
 
 	FillGrid();
 
-	if( gViewPort->m_pSpectatorPanel->m_menuVisible )
+	/*if( gViewPort->m_pSpectatorPanel->m_menuVisible )
 	{
 		 m_pCloseButton->setVisible ( true );
 	}
 	else 
-	{
+	{*/
 		 m_pCloseButton->setVisible ( false );
-	}
+	//}
 }
 
 //-----------------------------------------------------------------------------

@@ -1461,36 +1461,37 @@ void CTalkMonster::FollowerUse( CBaseEntity *pActivator, CBaseEntity *pCaller, U
 
 	// CanFollow is now true if the monster could physically follow anyone
 	if ( pCaller != NULL && pCaller->IsPlayer() && CanFollow() )
-		{
-		if ( !IsFollowing() )
 	{
+		if ( !IsFollowing() )
+		{
 			// Pre-disaster followers can't be used unless they've got a master to override their behaviour...
 			if (useType == USE_SET && (IsLockedByMaster() || (pev->spawnflags & SF_MONSTER_PREDISASTER && !m_sMaster)))
-		{
+			{
 				//ALERT(at_console,"Decline\n");
-			DeclineFollowing();
-			m_useTime = gpGlobals->time + 3;// buz
-		}
+				DeclineFollowing();
+				m_useTime = gpGlobals->time + 3;// buz
+			}
 			else if (useType != USE_OFF)
-		{
-			LimitFollowers( pCaller, 1 );
+			{
+				LimitFollowers( pCaller, 1 );
 
-			if( m_afMemory & bits_MEMORY_PROVOKED )
+				if( m_afMemory & bits_MEMORY_PROVOKED )
 				{
 					//ALERT(at_console,"Fail\n");
 					ALERT( at_aiconsole, "I'm not following you, you evil person!\n" );
 				}
-			else
-			{
-				StartFollowing( pCaller );
-				StartFollowing( pCaller, useType == USE_SET ); // buz: say sentence only if directly used by player
-				SetBits( m_bitsSaid, bit_saidHelloPlayer );	// Don't say hi after you've started following
+				else
+				{
+					//ALERT(at_console,"Start\n");
+					StartFollowing( pCaller, useType == USE_SET ); // buz: say sentence only if directly used by player
+					SetBits( m_bitsSaid, bit_saidHelloPlayer );	// Don't say hi after you've started following
+				}
 			}
-		}
 		}
 		else
 		{
 			// buz: speak also decline sentence if player tries to stop blocked monster
+			//ALERT(at_console,"Stop\n");
 			if (useType == USE_SET && (IsLockedByMaster() || (pev->spawnflags & SF_MONSTER_PREDISASTER && !m_sMaster)))
 			{
 				//ALERT(at_console,"Decline\n");

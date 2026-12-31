@@ -5405,4 +5405,194 @@ void CStartRush :: Spawn( void )
 	//pev->effects = EF_NODRAW;
 }
 
+// ========= buz: paranoia vgui text messages: =============
+
+class CTriggerTextWindow : public CBaseEntity
+{
+public:
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+	{
+		if ( !pActivator || !pActivator->IsPlayer() )
+		{
+			pActivator = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex( 1 ));
+		}
+
+		MESSAGE_BEGIN( MSG_ONE, gmsgTextWindow, NULL, pActivator->pev );
+			WRITE_STRING(STRING(pev->message));
+		MESSAGE_END();
+	}
+
+	int ObjectCaps( void ) { return CBaseEntity::ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
+};
+
+
+LINK_ENTITY_TO_CLASS( trigger_textwindow, CTriggerTextWindow );
+
+//========== buz: mp3 control ===========================
+
+class CTriggerMP3 : public CBaseEntity
+{
+public:
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+	{
+		if ( !pActivator || !pActivator->IsPlayer() )
+		{
+			pActivator = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex( 1 ));
+		}
+
+		CBasePlayer* pPlayer = (CBasePlayer*)pActivator;
+		pPlayer->PlayerSetMP3(pev->message);
+	}
+
+	int ObjectCaps( void ) { return CBaseEntity::ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
+};
+
+LINK_ENTITY_TO_CLASS( trigger_mp3, CTriggerMP3 );
+
+//========== buz: goal window ===========================
+
+class CTriggerGoal : public CBaseEntity
+{
+public:
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+	{
+		if ( !pActivator || !pActivator->IsPlayer() )
+		{
+			pActivator = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex( 1 ));
+		}
+
+		CBasePlayer* pPlayer = (CBasePlayer*)pActivator;
+		pPlayer->PlayerSetGoalDesc(pev->message, pev->netname, pev->noise);
+	}
+
+	int ObjectCaps( void ) { return CBaseEntity::ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
+};
+
+LINK_ENTITY_TO_CLASS( trigger_goal, CTriggerGoal );
+
+//======== buz: buz: rush script ======================
+
 LINK_ENTITY_TO_CLASS( scripted_startrush, CStartRush );
+
+//================== buz: gas area ============================
+
+#define	SF_GASAREA_STARTOFF	1
+#define	GASAREA_THINKTIME	0.3
+
+class CGasArea : public CBaseEntity
+{
+public:
+	void Spawn()
+	{
+		pev->solid = SOLID_TRIGGER;
+		pev->movetype = MOVETYPE_NONE;
+		SET_MODEL(ENT(pev), STRING(pev->model));    // set size and link into world
+		if ( CVAR_GET_FLOAT("showtriggers") == 0 )
+			SetBits( pev->effects, EF_NODRAW );
+
+		if ( FBitSet(pev->spawnflags, SF_GASAREA_STARTOFF) )
+		{
+			m_iEnabled = FALSE;
+			SetThink(NULL);
+			pev->nextthink = -1;
+		}
+		else
+		{
+			m_iEnabled = TRUE;
+			SetThink(&CGasArea::DamageThink);
+			pev->nextthink = gpGlobals->time + GASAREA_THINKTIME;
+		}
+	}
+
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+	{
+		// just toggle on/off
+		if (m_iEnabled)
+		{
+			m_iEnabled = FALSE;
+			SetThink(NULL);
+			pev->nextthink = -1;
+		}
+		else
+		{
+			m_iEnabled = TRUE;
+			SetThink(&CGasArea::DamageThink);
+			pev->nextthink = gpGlobals->time + GASAREA_THINKTIME;
+		}
+	}
+
+	void EXPORT DamageThink(void)
+	{
+		Vector warnmin = pev->absmin - Vector(m_fWarningDist, m_fWarningDist, 0);
+		Vector warnmax = pev->absmax + Vector(m_fWarningDist, m_fWarningDist, 0);
+
+		// find all monsters in volume
+		CBaseEntity *pList[32];
+		int count = UTIL_EntitiesInBox( pList, 32, warnmin, warnmax, FL_MONSTER|FL_CLIENT );
+
+		for (int i = 0; i < count; i++)
+		{
+			CBaseMonster* pMonster = pList[i]->MyMonsterPointer();
+			if ( pMonster && pMonster->pev->takedamage != DAMAGE_NO && pMonster->IsAlive() )
+			{
+				// is monster in gas area, or just walking nearby?
+				if (pMonster->pev->origin.x > pev->absmin.x &&
+					pMonster->pev->origin.y > pev->absmin.y &&
+					pMonster->pev->origin.z > pev->absmin.z &&
+					pMonster->pev->origin.x < pev->absmax.x &&
+					pMonster->pev->origin.y < pev->absmax.y &&
+					pMonster->pev->origin.z < pev->absmax.z )
+				{
+					// inflict damage
+					pMonster-> TakeDamage( pev, pev, m_fDamage, DMG_NERVEGAS );
+					pMonster->GasWarning(1);
+				}
+				else
+				{
+					// just warn him
+					pMonster->GasWarning(0);
+				}
+			}
+		}
+
+		pev->nextthink = gpGlobals->time + GASAREA_THINKTIME;
+	}
+	
+	void KeyValue( KeyValueData *pkvd )
+	{
+		if (FStrEq(pkvd->szKeyName, "warndist"))
+		{
+			m_fWarningDist = atof(pkvd->szValue);
+			pkvd->fHandled = TRUE;
+		}
+		if (FStrEq(pkvd->szKeyName, "gasdamage"))
+		{
+			m_fDamage = atof(pkvd->szValue);
+			pkvd->fHandled = TRUE;
+		}
+		else
+			CBaseEntity::KeyValue( pkvd );
+	}
+
+	int ObjectCaps( void ) { return CBaseEntity::ObjectCaps() & ~FCAP_ACROSS_TRANSITION; }
+
+	virtual int		Save( CSave &save );
+	virtual int		Restore( CRestore &restore );
+	static	TYPEDESCRIPTION m_SaveData[];	
+
+private:
+	int		m_iEnabled;
+	float	m_fWarningDist;
+	float	m_fDamage;
+};
+
+LINK_ENTITY_TO_CLASS( trigger_gasarea, CGasArea );
+
+TYPEDESCRIPTION	CGasArea::m_SaveData[] = 
+{
+	DEFINE_FIELD( CGasArea, m_iEnabled, FIELD_INTEGER ),
+	DEFINE_FIELD( CGasArea, m_fWarningDist, FIELD_FLOAT ),
+	DEFINE_FIELD( CGasArea, m_fDamage, FIELD_FLOAT ),
+};
+
+IMPLEMENT_SAVERESTORE(CGasArea,CBaseEntity);

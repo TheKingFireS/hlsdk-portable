@@ -58,6 +58,12 @@ extern edict_t *EntSelectSpawnPoint( CBaseEntity *pPlayer );
 // the world node graph
 extern CGraph WorldGraph;
 
+// buz: flags for goal panel
+#define TP_FL_ENABLE	1
+#define TP_FL_TITLE		2
+#define TP_FL_IMAGE		4
+#define TP_FL_POPUP		8
+
 #define TRAIN_ACTIVE		0x80
 #define TRAIN_NEW		0xc0
 #define TRAIN_OFF		0x00
@@ -127,8 +133,39 @@ TYPEDESCRIPTION	CBasePlayer::m_playerSaveData[] =
 	DEFINE_FIELD( CBasePlayer, m_iFOV, FIELD_INTEGER ),
 
 	// buz
+//	DEFINE_FIELD( CBasePlayer, m_iHasGasMask, FIELD_INTEGER ),
+	DEFINE_FIELD( CBasePlayer, m_iGasMaskOn, FIELD_INTEGER ),
+	DEFINE_FIELD( CBasePlayer, m_flGasMaskTime, FIELD_TIME ),
+
+	DEFINE_FIELD( CBasePlayer, m_iHeadShieldOn, FIELD_INTEGER ),
+
+	DEFINE_FIELD( CBasePlayer, m_pSpecTank, FIELD_CLASSPTR ),
+	DEFINE_FIELD( CBasePlayer, m_strCurrentMp3, FIELD_STRING ),
+	DEFINE_FIELD( CBasePlayer, m_strCurrentGoalName, FIELD_STRING ),
+	DEFINE_FIELD( CBasePlayer, m_strCurrentGoalImageName, FIELD_STRING ),
+	DEFINE_FIELD( CBasePlayer, m_strCurrentGoalTitleName, FIELD_STRING ),
+
 	DEFINE_FIELD( CBasePlayer, m_iJumpHeight, FIELD_INTEGER ),
 
+	// buz: rain stuff
+	DEFINE_FIELD( CBasePlayer, Rain_dripsPerSecond, FIELD_INTEGER ),
+	DEFINE_FIELD( CBasePlayer, Rain_windX, FIELD_FLOAT ),
+	DEFINE_FIELD( CBasePlayer, Rain_windY, FIELD_FLOAT ),
+	DEFINE_FIELD( CBasePlayer, Rain_randX, FIELD_FLOAT ),
+	DEFINE_FIELD( CBasePlayer, Rain_randY, FIELD_FLOAT ),
+
+	DEFINE_FIELD( CBasePlayer, Rain_ideal_dripsPerSecond, FIELD_INTEGER ),
+	DEFINE_FIELD( CBasePlayer, Rain_ideal_windX, FIELD_FLOAT ),
+	DEFINE_FIELD( CBasePlayer, Rain_ideal_windY, FIELD_FLOAT ),
+	DEFINE_FIELD( CBasePlayer, Rain_ideal_randX, FIELD_FLOAT ),
+	DEFINE_FIELD( CBasePlayer, Rain_ideal_randY, FIELD_FLOAT ),
+
+	DEFINE_FIELD( CBasePlayer, Rain_endFade, FIELD_TIME ),
+	DEFINE_FIELD( CBasePlayer, Rain_nextFadeUpdate, FIELD_TIME ),
+
+	// buz: real lightlevel
+	DEFINE_FIELD( CBasePlayer, m_fLightlevel, FIELD_FLOAT ),
+	
 	//LRC
 //	DEFINE_FIELD( CBasePlayer, m_iFogStartDist, FIELD_INTEGER ),
 //	DEFINE_FIELD( CBasePlayer, m_iFogEndDist, FIELD_INTEGER ),
@@ -162,6 +199,7 @@ TYPEDESCRIPTION	CBasePlayer::m_playerSaveData[] =
 	//DEFINE_FIELD( CBasePlayer, m_nCustomSprayFrames, FIELD_INTEGER ), // Don't need to restore
 };	
 
+int giPrecacheHLweapons = 0;
 int giPrecacheGrunt = 0;
 int gmsgShake = 0;
 int gmsgFade = 0;
@@ -176,6 +214,7 @@ int gmsgSetSky = 0;		//LRC
 int gmsgHUDColor = 0;	//LRC
 int gmsgAddShine = 0;   // LRC
 int gmsgParticle = 0; // LRC
+int gmsgDelParticle = 0; // buz
 int gmsgShowGameTitle = 0;
 int gmsgCurWeapon = 0;
 int gmsgHealth = 0;
@@ -207,7 +246,22 @@ int gmsgTeamNames = 0;
 int gmsgStatusIcon = 0; //LRC
 int gmsgStatusText = 0;
 int gmsgStatusValue = 0;
+int gmsgGasMask = 0; // buz
+int gmsgSpecTank = 0; // buz
+int gmsgTextWindow = 0; // buz
+int gmsgMP3 = 0; // buz
+int gmsgRainData = 0; // rain 
+int gmsgHeadShield = 0; // buz
+int gmsgGrass = 0; // buz
+int gmsgRadioIcon = 0; // buz
+int gmsgTabPanel = 0; // buz
 int gmsgCustomDecal = 0; // buz
+int gmsgCustomDLight = 0; // buz
+int gmsgSkymarker_Sky = 0; // buz
+int gmsgSkymarker_World = 0; // buz
+
+// Wargon: Иконка юза.
+int gmsgCanUse = 0;
 
 void LinkUserMessages( void )
 {
@@ -239,6 +293,7 @@ void LinkUserMessages( void )
 	gmsgHUDColor = REG_USER_MSG( "HUDColor", 4 );		//LRC
 	gmsgAddShine = REG_USER_MSG( "AddShine", -1 );      //LRC
 	gmsgParticle = REG_USER_MSG( "Particle", -1);		//LRC
+	gmsgDelParticle = REG_USER_MSG( "DelParticle", -1);		//buz
 
 	gmsgShowGameTitle = REG_USER_MSG( "GameTitle", 1 );
 	gmsgDeathMsg = REG_USER_MSG( "DeathMsg", -1 );
@@ -248,7 +303,7 @@ void LinkUserMessages( void )
 	gmsgGameMode = REG_USER_MSG( "GameMode", 1 );
 	gmsgMOTD = REG_USER_MSG( "MOTD", -1 );
 	gmsgServerName = REG_USER_MSG( "ServerName", -1 );
-	gmsgAmmoPickup = REG_USER_MSG( "AmmoPickup", 2 );
+	gmsgAmmoPickup = REG_USER_MSG( "AmmoPickup", -1 ); //2 ); buz - ammo name string also sended
 	gmsgWeapPickup = REG_USER_MSG( "WeapPickup", 1 );
 	gmsgItemPickup = REG_USER_MSG( "ItemPickup", -1 );
 	gmsgHideWeapon = REG_USER_MSG( "HideWeapon", 1 );
@@ -263,7 +318,22 @@ void LinkUserMessages( void )
 	gmsgStatusText = REG_USER_MSG( "StatusText", -1 );
 	gmsgStatusValue = REG_USER_MSG( "StatusValue", 3 );
 
+	gmsgGasMask = REG_USER_MSG("GasMask", 1); // buz
+	gmsgSpecTank = REG_USER_MSG("SpecTank", -1); // buz
+	gmsgTextWindow = REG_USER_MSG("TextWindow", -1); // buz
+	gmsgMP3 = REG_USER_MSG("PlayMP3", -1); // buz
+	gmsgRainData = REG_USER_MSG("RainData", 16); // buz rain 
+	gmsgHeadShield = REG_USER_MSG("HeadShield", 1); // buz
+	gmsgGrass = REG_USER_MSG("GrassInfo", -1); //  buz
+	gmsgRadioIcon = REG_USER_MSG("RadioIcon", -1); // buz
+	gmsgTabPanel =  REG_USER_MSG("TabPanel", -1); // buz
 	gmsgCustomDecal =  REG_USER_MSG("customdecal", -1); // buz
+	gmsgCustomDLight = REG_USER_MSG("mydlight", -1); // buz
+	gmsgSkymarker_Sky = REG_USER_MSG("skymark_sky", -1); // buz
+	gmsgSkymarker_World = REG_USER_MSG("skymark_w", -1); // buz
+
+	// Wargon: Иконка юза.
+	gmsgCanUse = REG_USER_MSG("CanUse", -1);
 }
 
 LINK_ENTITY_TO_CLASS( player, CBasePlayer )
@@ -385,6 +455,8 @@ void CBasePlayer::DeathSound( void )
 		break;
 	}
 
+	return; // buz: no hev sounds
+
 	// play one of the suit death alarms
 	//LRC- if no suit, then no flatline sound. (unless it's a deathmatch.)
 	if ( !(pev->weapons & (1<<WEAPON_SUIT)) && !g_pGameRules->IsDeathmatch() )
@@ -424,6 +496,13 @@ void CBasePlayer::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector ve
 		case HITGROUP_GENERIC:
 			break;
 		case HITGROUP_HEAD:
+			// buz: no head damage if wearing shield
+			if (m_iHeadShieldOn)
+			{
+				UTIL_Ricochet( ptr->vecEndPos, 1.0 );
+				pev->punchangle.x -= 2;
+				return;
+			}
 			flDamage *= gSkillData.plrHead;
 			break;
 		case HITGROUP_CHEST:
@@ -444,8 +523,9 @@ void CBasePlayer::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector ve
 			break;
 		}
 
-		SpawnBlood( ptr->vecEndPos, BloodColor(), flDamage );// a little surface blood.
-		TraceBleed( flDamage, vecDir, ptr, bitsDamageType );
+		// buz: player dont bleeds
+		//SpawnBlood( ptr->vecEndPos, BloodColor(), flDamage );// a little surface blood.
+		//TraceBleed( flDamage, vecDir, ptr, bitsDamageType );
 		AddMultiDamage( pevAttacker, this, flDamage, bitsDamageType );
 	}
 }
@@ -482,6 +562,10 @@ int CBasePlayer::TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, fl
 		flBonus *= 2;
 	}
 
+	// buz: refuse gas damage while wearing gasmask
+	if (m_iGasMaskOn && ( bitsDamageType & DMG_NERVEGAS ))
+		return 0;
+
 	// Already dead
 	if( !IsAlive() )
 		return 0;
@@ -499,7 +583,7 @@ int CBasePlayer::TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, fl
 	m_lastDamageAmount = (int)flDamage;
 
 	// Armor. 
-	if( !( pev->flags & FL_GODMODE ) && pev->armorvalue && !( bitsDamageType & ( DMG_FALL | DMG_DROWN ) ) )// armor doesn't protect against fall or drown damage!
+	if( !( pev->flags & FL_GODMODE ) && pev->armorvalue && !( bitsDamageType & ( DMG_FALL | DMG_DROWN | DMG_CLUB | DMG_SLASH | DMG_NERVEGAS ) ) )// armor doesn't protect against fall or drown damage!
 	{
 		float flNew = flDamage * flRatio;
 
@@ -592,9 +676,11 @@ int CBasePlayer::TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, fl
 	}
 	else
 	{
-		//	pev->punchangle.x = -2; // old punchangle
+		//pev->punchangle.x = -2; // old punchangle
 		ViewPunch(1, 0, 0);
 	}
+
+	return fTookDamage; // buz" no hev sounds
 
 	while( fTookDamage && ( !ftrivial || ( bitsDamage & DMG_TIMEBASED ) ) && ffound && bitsDamage )
 	{
@@ -979,7 +1065,8 @@ void CBasePlayer::RemoveAmmo( const char* szName, int iAmount )
 }
 
 //LRC
-void CBasePlayer::RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, int iBolt, int iARGren, int iRock, int iUranium, int iSatchel, int iSnark, int iTrip, int iGren, int iHornet )
+void CBasePlayer::RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, int iBolt, int iARGren, int iRock, int iUranium, int iSatchel, int iSnark, int iTrip, int iGren, int iHornet,
+							  int iAps, int iBarret, int iAk, int iAsval, int iRpk, int iGroza, int iPK)
 {
 	int i;
 	CBasePlayerItem *pCurrentItem;
@@ -1000,6 +1087,14 @@ void CBasePlayer::RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, i
 	RemoveAmmo("Trip Mine", iTrip);
 	RemoveAmmo("Hand Grenade", iGren);
 	RemoveAmmo("Hornets", iHornet);
+	// buz: paranoia ammos
+	RemoveAmmo("aps", iAps);
+	RemoveAmmo("barret", iBarret);
+	RemoveAmmo("ak", iAk);
+	RemoveAmmo("asval", iAsval);
+	RemoveAmmo("rpk", iRpk);
+	RemoveAmmo("groza", iGroza);
+	RemoveAmmo("painkillers", iPK);
 
 	for (i = 0; i < MAX_ITEM_TYPES; i++)
 	{
@@ -1010,7 +1105,7 @@ void CBasePlayer::RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, i
 		{
 			if (!(1<<pCurrentItem->m_pNext->m_iId & iWeaponMask))
 			{
-				((CBasePlayerWeapon*)pCurrentItem)->DrainClip(this, FALSE, i9mm, i357, iBuck, iBolt, iARGren, iRock, iUranium, iSatchel, iSnark, iTrip, iGren);
+				((CBasePlayerWeapon*)pCurrentItem)->DrainClip(this, FALSE, i9mm, i357, iBuck, iBolt, iARGren, iRock, iUranium, iSatchel, iSnark, iTrip, iGren, iAps, iBarret, iAk, iAsval, iRpk, iGroza);
 				//remove pCurrentItem->m_pNext from the list
 //				ALERT(at_console, "Removing %s. (id = %d)\n", pCurrentItem->m_pNext->pszName(), pCurrentItem->m_pNext->m_iId);
 				pCurrentItem->m_pNext->Drop( );
@@ -1021,7 +1116,7 @@ void CBasePlayer::RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, i
 			else
 			{
 				//we're keeping this, so we need to empty the clip
-				((CBasePlayerWeapon*)pCurrentItem)->DrainClip(this, TRUE, i9mm, i357, iBuck, iBolt, iARGren, iRock, iUranium, iSatchel, iSnark, iTrip, iGren);
+				((CBasePlayerWeapon*)pCurrentItem)->DrainClip(this, TRUE, i9mm, i357, iBuck, iBolt, iARGren, iRock, iUranium, iSatchel, iSnark, iTrip, iGren, iAps, iBarret, iAk, iAsval, iRpk, iGroza);
 				//now, leave pCurrentItem->m_pNext in the list and go on to the next
 //				ALERT(at_console, "Keeping %s. (id = %d)\n", pCurrentItem->m_pNext->pszName(), pCurrentItem->m_pNext->m_iId);
 				pCurrentItem = pCurrentItem->m_pNext;
@@ -1030,7 +1125,7 @@ void CBasePlayer::RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, i
 		// we've gone through items 2+, now we finish off by checking item 1.
 		if (!(1<<m_rgpPlayerItems[i]->m_iId & iWeaponMask))
 		{
-			((CBasePlayerWeapon*)pCurrentItem)->DrainClip(this, FALSE, i9mm, i357, iBuck, iBolt, iARGren, iRock, iUranium, iSatchel, iSnark, iTrip, iGren);
+			((CBasePlayerWeapon*)pCurrentItem)->DrainClip(this, FALSE, i9mm, i357, iBuck, iBolt, iARGren, iRock, iUranium, iSatchel, iSnark, iTrip, iGren, iAps, iBarret, iAk, iAsval, iRpk, iGroza);
 //			ALERT(at_console, "Removing %s. (id = %d)\n", m_rgpPlayerItems[i]->pszName(), m_rgpPlayerItems[i]->m_iId);
 			m_rgpPlayerItems[i]->Drop( );
 			if (m_pLastItem == m_rgpPlayerItems[i])
@@ -1039,7 +1134,7 @@ void CBasePlayer::RemoveItems( int iWeaponMask, int i9mm, int i357, int iBuck, i
 		}
 		else
 		{
-			((CBasePlayerWeapon*)pCurrentItem)->DrainClip(this, TRUE, i9mm, i357, iBuck, iBolt, iARGren, iRock, iUranium, iSatchel, iSnark, iTrip, iGren);
+			((CBasePlayerWeapon*)pCurrentItem)->DrainClip(this, TRUE, i9mm, i357, iBuck, iBolt, iARGren, iRock, iUranium, iSatchel, iSnark, iTrip, iGren, iAps, iBarret, iAk, iAsval, iRpk, iGroza);
 //			ALERT(at_console, "Keeping %s. (id = %d)\n", m_rgpPlayerItems[i]->pszName(), m_rgpPlayerItems[i]->m_iId);
 		}
 	}
@@ -1091,6 +1186,10 @@ entvars_t *g_pevLastInflictor;  // Set in combat.cpp.  Used to pass the damage i
 
 void CBasePlayer::Killed( entvars_t *pevAttacker, int iGib )
 {
+	// Wargon: Если игрока убили хедшотом, то выводится соответствующая мессага.
+	if (m_LastHitGroup == HITGROUP_HEAD)
+		UTIL_ShowMessage("#TIPS_HEADSHOOT", this );
+
 	CSound *pSound;
 
 	// Holster weapon immediately, to allow it to cleanup
@@ -1101,6 +1200,13 @@ void CBasePlayer::Killed( entvars_t *pevAttacker, int iGib )
 
 	if( m_pTank != 0 )
 		m_pTank->Use( this, this, USE_OFF, 0 );
+
+	// buz: spec tank
+	if (m_pSpecTank)
+	{
+		m_pSpecTank->Use( this, this, USE_OFF, 0 );
+		m_pSpecTank = NULL;
+	}
 
 	// this client isn't going to be thinking for a while, so reset the sound until they respawn
 	pSound = CSoundEnt::SoundPointerForIndex( CSoundEnt::ClientSoundIndex( edict() ) );
@@ -1354,6 +1460,14 @@ void CBasePlayer::TabulateAmmo()
 	ammo_rockets = AmmoInventory( GetAmmoIndex( "rockets" ) );
 	ammo_uranium = AmmoInventory( GetAmmoIndex( "uranium" ) );
 	ammo_hornets = AmmoInventory( GetAmmoIndex( "Hornets" ) );
+
+	// buz: Paranoia ammo types
+	ammo_aps	= AmmoInventory( GetAmmoIndex( "aps" ) );
+	ammo_barret	= AmmoInventory( GetAmmoIndex( "barret" ) );
+	ammo_ak		= AmmoInventory( GetAmmoIndex( "ak" ) );
+	ammo_asval	= AmmoInventory( GetAmmoIndex( "asval" ) );
+	ammo_rpk	= AmmoInventory( GetAmmoIndex( "rpk" ) );
+	ammo_groza	= AmmoInventory( GetAmmoIndex( "groza" ) );
 }
 
 /*
@@ -1713,6 +1827,7 @@ void CBasePlayer::StartObserver( Vector vecPosition, Vector vecViewAngle )
 // PlayerUse - handles USE keypress
 //
 #define	PLAYER_SEARCH_RADIUS	(float)64
+#define PLAYER_DISTUSE_RADIUS	(float)128 // Wargon: Расстояние дальнего юза уменьшено.
 
 void CBasePlayer::PlayerUse( void )
 {
@@ -1731,6 +1846,13 @@ void CBasePlayer::PlayerUse( void )
 			// Stop controlling the tank
 			// TODO: Send HUD Update
 			m_pTank->Use( this, this, USE_OFF, 0 );
+			return;
+		}
+		// buz: spec tank
+		else if (m_pSpecTank)
+		{
+			m_pSpecTank->Use( this, this, USE_OFF, 0 );
+			m_pSpecTank = NULL;
 			return;
 		}
 		else
@@ -1800,16 +1922,25 @@ void CBasePlayer::PlayerUse( void )
 	{
 			caps = pObject->ObjectCaps();
 			if (caps & (FCAP_IMPULSE_USE | FCAP_CONTINUOUS_USE | FCAP_ONOFF_USE) && !(caps & FCAP_ONLYDIRECT_USE)) //LRC - we can't see 'direct use' entities in this section
-		{
-			// !!!PERFORMANCE- should this check be done on a per case basis AFTER we've determined that
-			// this object is actually usable? This dot is being done for every object within PLAYER_SEARCH_RADIUS
-			// when player hits the use key. How many objects can be in that area, anyway? (sjb)
-			vecLOS = ( VecBModelOrigin( pObject->pev ) - ( pev->origin + pev->view_ofs ) );
-
-//				ALERT(at_console, "absmin %f %f %f, absmax %f %f %f, mins %f %f %f, maxs %f %f %f, size %f %f %f\n", pObject->pev->absmin.x, pObject->pev->absmin.y, pObject->pev->absmin.z, pObject->pev->absmax.x, pObject->pev->absmax.y, pObject->pev->absmax.z, pObject->pev->mins.x, pObject->pev->mins.y, pObject->pev->mins.z, pObject->pev->maxs.x, pObject->pev->maxs.y, pObject->pev->maxs.z, pObject->pev->size.x, pObject->pev->size.y, pObject->pev->size.z);//LRCTEMP
-			// This essentially moves the origin of the target to the corner nearest the player to test to see 
-			// if it's "hull" is in the view cone
-			vecLOS = UTIL_ClampVectorToBox( vecLOS, pObject->pev->size * 0.5 );
+			{
+				// buz: test special usability by sequence bbox for monsters
+				CBaseMonster *pMonster = pObject->MyMonsterPointer();
+				if (pMonster)
+				{
+					Vector mins, maxs;
+					pMonster->ExtractBbox(pMonster->pev->sequence, mins, maxs);
+					vecLOS = (((mins + maxs) * 0.5) + pMonster->pev->origin - (pev->origin + pev->view_ofs));
+					vecLOS = UTIL_ClampVectorToBox( vecLOS, ((mins + maxs) * 0.5) );
+				}
+				else
+				{
+					vecLOS = (VecBModelOrigin( pObject->pev ) - (pev->origin + pev->view_ofs));
+				
+	//				ALERT(at_console, "absmin %f %f %f, absmax %f %f %f, mins %f %f %f, maxs %f %f %f, size %f %f %f\n", pObject->pev->absmin.x, pObject->pev->absmin.y, pObject->pev->absmin.z, pObject->pev->absmax.x, pObject->pev->absmax.y, pObject->pev->absmax.z, pObject->pev->mins.x, pObject->pev->mins.y, pObject->pev->mins.z, pObject->pev->maxs.x, pObject->pev->maxs.y, pObject->pev->maxs.z, pObject->pev->size.x, pObject->pev->size.y, pObject->pev->size.z);//LRCTEMP
+					// This essentially moves the origin of the target to the corner nearest the player to test to see 
+					// if it's "hull" is in the view cone
+					vecLOS = UTIL_ClampVectorToBox( vecLOS, pObject->pev->size * 0.5 );
+				}
 
 			flDot = DotProduct( vecLOS , gpGlobals->v_forward );
 				if (flDot > flMaxDot || vecLOS == g_vecZero ) // LRC - if the player is standing inside this entity, it's also ok to use it.
@@ -1823,6 +1954,21 @@ void CBasePlayer::PlayerUse( void )
 	}
 	pObject = pClosest;
 	}
+
+	if (!pObject) // buz - try distance use
+	{
+		UTIL_TraceLine( pev->origin + pev->view_ofs,
+				pev->origin + pev->view_ofs + (gpGlobals->v_forward * PLAYER_DISTUSE_RADIUS),
+				dont_ignore_monsters, ENT(pev), &tr );
+		if (tr.pHit)
+		{
+			pObject = CBaseEntity::Instance(tr.pHit);
+			if (!pObject || !(pObject->ObjectCaps() & FCAP_DISTANCE_USE))
+			{
+				pObject = NULL;
+			}
+		}
+	}		
 
 	// Found an object
 	if( pObject )
@@ -1896,6 +2042,10 @@ void CBasePlayer::Jump()
 	{
 		SetAnimation( PLAYER_SUPERJUMP );
 	}
+
+	// buz: report active item about jumping
+	if (m_pActiveItem)
+		m_pActiveItem->PlayerJump();
 
 	// If you're standing on a conveyor, add it's velocity to yours (for momentum)
 	entvars_t *pevGround = VARS( pev->groundentity );
@@ -2420,7 +2570,7 @@ void CBasePlayer::CheckTimeBasedDamage()
 					{
 						m_rgbTimeBasedDamage[i] = 0;
 						m_rgItems[ITEM_ANTIDOTE]--;
-						SetSuitUpdate( "!HEV_HEAL4", FALSE, SUIT_REPEAT_OK );
+						//SetSuitUpdate( "!HEV_HEAL4", FALSE, SUIT_REPEAT_OK ); // buz: no hev sounds
 					}
 				}
 
@@ -2561,11 +2711,11 @@ void CBasePlayer::CheckSuitUpdate()
 	// if in range of radiation source, ping geiger counter
 	UpdateGeigerCounter();
 
-	if( g_pGameRules->IsMultiplayer() )
+	/*if( g_pGameRules->IsMultiplayer() )
 	{
 		// don't bother updating HEV voice in multiplayer.
 		return;
-	}
+	}*/ // buz
 
 	if( gpGlobals->time >= m_flSuitUpdate && m_flSuitUpdate > 0 )
 	{
@@ -2843,6 +2993,9 @@ void CBasePlayer::PostThink()
 		UTIL_ScreenFade(this, Vector(150, 20, 150), 0, 0, 100, FFADE_STAYOUT );
 	#endif
 
+	// buz test
+	//ALERT(at_console, "lighting is: %d, m_iWeaponFlash is: %d\n", Illumination(), m_iWeaponFlash);
+
 	// Handle Tank controlling
 	if( m_pTank != 0 )
 	{
@@ -2859,8 +3012,45 @@ void CBasePlayer::PostThink()
 		}
 	}
 
+	// buz: spec tank
+	if (m_pSpecTank)
+	{
+		if ( m_pSpecTank->OnControls( pev ) && !pev->weaponmodel )
+		{
+			m_pSpecTank->Use( this, this, USE_SET, 2 );	// try fire the gun
+		}
+		else
+		{ // they've moved off the platform
+			m_pSpecTank->Use( this, this, USE_OFF, 0 );
+			m_pSpecTank = NULL;
+		}
+	}
+
 	// do weapon stuff
 	ItemPostFrame();
+
+	// buz: turn off gasmask when underwater
+	if (m_iGasMaskOn && pev->waterlevel == 3)
+	{
+		EMIT_SOUND_DYN( ENT(pev), CHAN_WEAPON, SOUND_GASMASK_OFF, 1.0, ATTN_NORM, 0, PITCH_NORM );
+		m_iGasMaskOn = 0;
+		m_iUpdateGasMask = 1;
+
+		// stop last sound
+		char sz[128];
+		sprintf(sz, "items/gasm_breath%i.wav", m_iLastGasMaskSound);
+		STOP_SOUND( ENT(pev), CHAN_VOICE, sz );
+	}
+
+	// buz: play gasmask sounds
+		if (gpGlobals->time > m_flNextBreathTime && m_iGasMaskOn)
+		{
+			m_iLastGasMaskSound = RANDOM_LONG( 1, 4 );
+			char sz[128];
+			sprintf(sz, "items/gasm_breath%i.wav", m_iLastGasMaskSound);
+			EMIT_SOUND_DYN( ENT(pev), CHAN_VOICE, sz, 1.0, RANDOM_FLOAT( 0.7, 1 ), 0, PITCH_NORM );
+			m_flNextBreathTime = gpGlobals->time + RANDOM_FLOAT( 5, 7 );
+		}
 
 	// check to see if player landed hard enough to make a sound
 	// falling farther than half of the maximum safe distance, but not as far a max safe distance will
@@ -3165,6 +3355,29 @@ void CBasePlayer::Spawn( void )
 	//m_iJumpHeight = 100;
 	SetJumpHeight(100);
 
+	// buz
+	//m_iHasGasMask = 0;
+	m_iGasMaskOn = 0;
+	m_flGasMaskTime = 0;
+	m_strCurrentMp3 = 0;
+	//m_iJumpHeight = 100;
+	//g_engfuncs.pfnSetPhysicsKeyValue( edict(), "jh", "100" );
+	SetJumpHeight(100);
+
+	// buz rain
+	Rain_dripsPerSecond = 0;
+	Rain_windX = 0;
+	Rain_windY = 0;
+	Rain_randX = 0;
+	Rain_randY = 0;
+	Rain_ideal_dripsPerSecond = 0;
+	Rain_ideal_windX = 0;
+	Rain_ideal_windY = 0;
+	Rain_ideal_randX = 0;
+	Rain_ideal_randY = 0;
+	Rain_endFade = 0;
+	Rain_nextFadeUpdate = 0;
+
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "slj", "0" );
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "hl", "1" );
 	g_engfuncs.pfnSetPhysicsKeyValue( edict(), "fr", "1" );
@@ -3193,7 +3406,14 @@ void CBasePlayer::Spawn( void )
 	m_flFallVelocity = 0;
 
 	g_pGameRules->SetDefaultPlayerTeam( this );
-	g_pGameRules->GetPlayerSpawnSpot( this );
+	edict_t* startent = g_pGameRules->GetPlayerSpawnSpot( this );
+
+	//LRC- support the new "start with HEV" flag... // buz - moved here
+	if (startent->v.spawnflags & 1) // the START WITH SUIT flag
+		pev->weapons |= (1<<WEAPON_SUIT);
+
+	if (startent->v.spawnflags & 2) // buz - the START WITH head shield flag
+		pev->weapons |= (1<<WEAPON_HEADSHIELD);
 
 	SET_MODEL( ENT( pev ), "models/player.mdl" );
 	g_ulModelIndexPlayer = pev->modelindex;
@@ -3276,10 +3496,26 @@ void CBasePlayer::Precache( void )
 	// buz: Paranoia's speed adjustment
 	pev->maxspeed = gSkillData.plrPrimaryMaxSpeed;
 
+	m_iUpdateGasMask = 1; // buz
+	m_iMp3NeedsUpdate = 2; // buz
+	m_iGoalNeedsUpdate = 2; // buz
+	m_iUpdateHeadShield = 2; // buz - 2 is turn on immediatly
+	m_iInitMessagesSent = 0; // buz
+
+	// buz: Paranoia's speed adjustment
+	pev->maxspeed = gSkillData.plrPrimaryMaxSpeed;
+
 	// Make sure any necessary user messages have been registered
 	LinkUserMessages();
 
 	m_iUpdateTime = 5;  // won't update for 1/2 a second
+
+	// buz fix
+	TabulateAmmo();
+
+	Rain_needsUpdate = 1; // buz rain
+
+	m_iLastGasMaskSound = 1;
 
 	if( gInitHUD )
 		m_fInitHUD = TRUE;
@@ -3484,6 +3720,10 @@ void CBasePlayer::SelectLastItem( void )
 	{
 		return;
 	}
+
+	// buz fix: dont allow to switch to guns with no bullets
+	if (!m_pLastItem->CanDeploy())
+		return;
 
 	if( m_pActiveItem && !m_pActiveItem->CanHolster() )
 	{
@@ -3728,6 +3968,128 @@ void CBasePlayer::FlashlightTurnOff( void )
 	m_flFlashLightTime = FLASH_CHARGE_TIME + gpGlobals->time;
 }
 
+// buz: gasmask turn on/off
+void CBasePlayer :: ToggleGasMask( void )
+{
+	//if (!m_iHasGasMask || pev->waterlevel == 3)
+	if (!(pev->weapons & (1<<WEAPON_GASMASK)) || pev->waterlevel == 3)
+		return; // no gasmask
+
+	if (gpGlobals->time < m_flGasMaskTime)
+		return; // not too fast
+
+	if (m_iGasMaskOn)
+	{
+		EMIT_SOUND_DYN( ENT(pev), CHAN_WEAPON, SOUND_GASMASK_OFF, 1.0, ATTN_NORM, 0, PITCH_NORM );
+		m_iGasMaskOn = 0;
+
+		// stop last sound
+		char sz[128];
+		sprintf(sz, "items/gasm_breath%i.wav", m_iLastGasMaskSound);
+		STOP_SOUND( ENT(pev), CHAN_VOICE, sz );
+		//ALERT(at_console, "gasmask off\n");
+	}
+	else
+	{
+		if (m_pActiveItem && m_pActiveItem->GetMode() == 3)
+		{
+			UTIL_ShowMessage("#GAS_AND_SCOPE", this );
+			return;
+			//CBasePlayerWeapon *pWpn = (CBasePlayerWeapon *)m_pActiveItem->GetWeaponPtr();
+			//if ( pWpn )	pWpn->SecondaryAttack(); // remove scope
+			//else ALERT(at_error, "Unexpected player item!\n");
+		}
+		if (m_iHeadShieldOn)
+		{
+			UTIL_ShowMessage("#GAS_AND_SHIELD", this );		
+			return;
+			//ToggleHeadShield(); // turn off shield
+		}
+		EMIT_SOUND_DYN( ENT(pev), CHAN_WEAPON, SOUND_GASMASK_ON, 1.0, ATTN_NORM, 0, PITCH_NORM );
+		m_iGasMaskOn = 1;
+		m_flNextBreathTime = gpGlobals->time + 3;
+
+		//ALERT(at_console, "gasmask on\n");
+	}
+
+	m_flGasMaskTime = gpGlobals->time + 0.5;
+	m_iUpdateGasMask = 1;
+}
+
+// buz: head shield turn on/off
+void CBasePlayer :: ToggleHeadShield( void )
+{
+	if (!(pev->weapons & (1<<WEAPON_HEADSHIELD)))
+		return; // no shield
+
+	if (gpGlobals->time < m_flHeadShieldTime)
+		return; // not too fast
+
+	if (m_iHeadShieldOn)
+	{
+		m_iHeadShieldOn = 0;
+		EMIT_SOUND_DYN( ENT(pev), CHAN_WEAPON, SOUND_SHIELD_OFF, 1.0, ATTN_NORM, 0, PITCH_NORM );
+		//ALERT(at_console, "head shield off\n");
+	}
+	else
+	{
+		if (m_pActiveItem && m_pActiveItem->GetMode() == 3)
+		{
+			UTIL_ShowMessage("#SCOPE_AND_SHIELD", this );
+			return;
+		//	CBasePlayerWeapon *pWpn = (CBasePlayerWeapon *)m_pActiveItem->GetWeaponPtr();
+		//	if ( pWpn )	pWpn->SecondaryAttack(); // remove scope
+		//	else ALERT(at_error, "Unexpected player item!\n");
+		}
+		if (m_iGasMaskOn)
+		{
+			UTIL_ShowMessage("#GAS_AND_SHIELD", this );
+			return;
+		//	ToggleGasMask();
+		}
+		EMIT_SOUND_DYN( ENT(pev), CHAN_WEAPON, SOUND_SHIELD_ON, 1.0, ATTN_NORM, 0, PITCH_NORM );
+		m_iHeadShieldOn = 1;
+		//ALERT(at_console, "head shield on\n");
+	}
+
+	m_flHeadShieldTime = gpGlobals->time + 0.5;
+	m_iUpdateHeadShield = 1;
+}
+
+
+// buz
+void CBasePlayer :: SendInitMessages( void )
+{
+	edict_t		*pEdict = g_engfuncs.pfnPEntityOfEntIndex( 1 );
+	CBaseEntity *pEntity;
+
+	if ( !pEdict )
+		return;
+
+	for ( int i = 1; i < gpGlobals->maxEntities; i++, pEdict++ )
+	{
+		if ( pEdict->free )	// Not in use
+			continue;
+
+		pEntity = CBaseEntity::Instance(pEdict);
+		if ( !pEntity )
+			continue;
+
+		pEntity->SendInitMessage( this );
+	}
+	
+	/*edict_t *pFind = FIND_ENTITY_BY_CLASSNAME( NULL, "env_particle" );
+	while ( !FNullEnt( pFind ) )
+	{
+		MESSAGE_BEGIN( MSG_ALL, gmsgParticle );
+			WRITE_BYTE( ENTINDEX(pFind) );
+			WRITE_STRING( STRING(pFind->v.message) );
+		MESSAGE_END();
+
+		pFind = FIND_ENTITY_BY_CLASSNAME( pFind, "env_particle" );
+	}*/
+}
+
 /*
 ===============
 ForceClientDllUpdate
@@ -3830,6 +4192,11 @@ void CBasePlayer::ImpulseCommands()
 		}
 
 		break;
+
+	case	198: // gasmask
+		ToggleGasMask();
+		break;
+
 	case    204:  //  Demo recording, update client dll specific data again.
 		ForceClientDllUpdate(); 
 		break;
@@ -3897,6 +4264,46 @@ void CBasePlayer::CheatImpulseCommands( int iImpulse )
 	case 101:
 		gEvilImpulse101 = TRUE;
 		GiveNamedItem( "item_suit" );
+		GiveNamedItem( "item_gasmask" );
+		GiveNamedItem( "item_headshield" );
+		GiveNamedItem( "item_battery" );
+		GiveNamedItem( "weapon_crowbar" );
+		GiveNamedItem( "weapon_shotgun" );
+		GiveNamedItem( "ammo_buckshot" );
+		GiveNamedItem( "weapon_9mmAR" );
+		GiveNamedItem( "ammo_9mmAR" );
+		GiveNamedItem( "ammo_ARgrenades" );
+		GiveNamedItem( "weapon_handgrenade" );
+		GiveNamedItem( "weapon_aps" );
+		GiveNamedItem( "weapon_9mmhandgun" );
+		GiveNamedItem( "ammo_apsbox" );
+		GiveNamedItem( "weapon_val" );
+		GiveNamedItem( "ammo_valbox" );
+		GiveNamedItem( "weapon_groza" );
+		GiveNamedItem( "ammo_grozabox" );
+		GiveNamedItem( "weapon_rpk" );
+		GiveNamedItem( "ammo_rpkbox" );
+		GiveNamedItem( "weapon_ak74" );
+		GiveNamedItem( "weapon_aks" );
+		GiveNamedItem( "ammo_aksbox" );
+
+		// Wargon: weapon_rpg и ammo_rpgclip перемещены из impulse 111.
+		GiveNamedItem( "weapon_rpg" );
+		GiveNamedItem( "ammo_rpgclip" );
+
+		gEvilImpulse101 = FALSE;
+		break;
+
+	case 111:
+		if (!giPrecacheHLweapons)
+		{
+			ALERT(at_console, "Now you should restart, and use impulse 111 again to get half-life weapons\n");
+			giPrecacheHLweapons = 1;
+			break;
+		}
+		
+		gEvilImpulse101 = TRUE;
+		GiveNamedItem( "item_suit" );
 		GiveNamedItem( "item_battery" );
 		GiveNamedItem( "weapon_crowbar" );
 		GiveNamedItem( "weapon_9mmhandgun" );
@@ -3916,8 +4323,6 @@ void CBasePlayer::CheatImpulseCommands( int iImpulse )
 		GiveNamedItem( "weapon_egon" );
 		GiveNamedItem( "weapon_gauss" );
 		GiveNamedItem( "ammo_gaussclip" );
-		GiveNamedItem( "weapon_rpg" );
-		GiveNamedItem( "ammo_rpgclip" );
 		GiveNamedItem( "weapon_satchel" );
 		GiveNamedItem( "weapon_snark" );
 		GiveNamedItem( "weapon_hornetgun" );
@@ -4180,6 +4585,7 @@ int CBasePlayer::GiveAmmo( int iCount, const char *szName, int iMax )
 		MESSAGE_BEGIN( MSG_ONE, gmsgAmmoPickup, NULL, pev );
 			WRITE_BYTE( GetAmmoIndex( szName ) );		// ammo ID
 			WRITE_BYTE( iAdd );		// amount
+			WRITE_STRING( szName ); // buz: send also ammo name to display in hud..
 		MESSAGE_END();
 	}
 
@@ -4225,6 +4631,10 @@ void CBasePlayer::ItemPostFrame()
 
 	// check if the player is using a tank
 	if( m_pTank != 0 )
+		return;
+
+	// buz: spec tank
+	if( m_pSpecTank )
 		return;
 
 #if CLIENT_WEAPONS
@@ -4437,8 +4847,123 @@ void CBasePlayer::UpdateClientData( void )
 		m_bitsDamageType &= DMG_TIMEBASED;
 	}
 
+	// RAIN START
+	// calculate and update rain fading
+	if (Rain_endFade > 0)
+	{
+		if (gpGlobals->time < Rain_endFade)
+		{ // we're in fading process
+			if (Rain_nextFadeUpdate <= gpGlobals->time)
+			{
+				int secondsLeft = Rain_endFade - gpGlobals->time + 1;
+
+				Rain_dripsPerSecond += (Rain_ideal_dripsPerSecond - Rain_dripsPerSecond) / secondsLeft;
+				Rain_windX += (Rain_ideal_windX - Rain_windX) / (float)secondsLeft;
+				Rain_windY += (Rain_ideal_windY - Rain_windY) / (float)secondsLeft;
+				Rain_randX += (Rain_ideal_randX - Rain_randX) / (float)secondsLeft;
+				Rain_randY += (Rain_ideal_randY - Rain_randY) / (float)secondsLeft;
+
+				Rain_nextFadeUpdate = gpGlobals->time + 1; // update once per second
+				Rain_needsUpdate = 1;
+
+				ALERT(at_aiconsole, "Rain fading: curdrips: %i, idealdrips %i\n", Rain_dripsPerSecond, Rain_ideal_dripsPerSecond);
+			}
+		}
+		else
+		{ // finish fading process
+			Rain_nextFadeUpdate = 0;
+			Rain_endFade = 0;
+
+			Rain_dripsPerSecond = Rain_ideal_dripsPerSecond;
+			Rain_windX = Rain_ideal_windX;
+			Rain_windY = Rain_ideal_windY;
+			Rain_randX = Rain_ideal_randX;
+			Rain_randY = Rain_ideal_randY;
+			Rain_needsUpdate = 1;
+
+			ALERT(at_aiconsole, "Rain fading finished at %i drips\n", Rain_dripsPerSecond);
+		}		
+	}
+
+	// send rain message
+	if (Rain_needsUpdate)
+	{
+	//search for rain_settings entity
+		edict_t *pFind; 
+		pFind = FIND_ENTITY_BY_CLASSNAME( NULL, "rain_settings" );
+		if (!FNullEnt( pFind ))
+		{
+		// rain allowed on this map
+			CBaseEntity *pEnt = CBaseEntity::Instance( pFind );
+			CRainSettings *pRainSettings = (CRainSettings *)pEnt;
+
+			float raindistance = pRainSettings->Rain_Distance;
+			float rainheight = pRainSettings->pev->origin[2];
+			int rainmode = pRainSettings->Rain_Mode;
+
+			// search for constant rain_modifies
+			pFind = FIND_ENTITY_BY_CLASSNAME( NULL, "rain_modify" );
+			while ( !FNullEnt( pFind ) )
+			{
+				if (pFind->v.spawnflags & 1)
+				{
+					// copy settings to player's data and clear fading
+					CBaseEntity *pEnt = CBaseEntity::Instance( pFind );
+					CRainModify *pRainModify = (CRainModify *)pEnt;
+
+					Rain_dripsPerSecond = pRainModify->Rain_Drips;
+					Rain_windX = pRainModify->Rain_windX;
+					Rain_windY = pRainModify->Rain_windY;
+					Rain_randX = pRainModify->Rain_randX;
+					Rain_randY = pRainModify->Rain_randY;
+
+					Rain_endFade = 0;
+					break;
+				}
+				pFind = FIND_ENTITY_BY_CLASSNAME( pFind, "rain_modify" );
+			}
+
+			MESSAGE_BEGIN(MSG_ONE, gmsgRainData, NULL, pev);
+				WRITE_SHORT(Rain_dripsPerSecond);
+				WRITE_COORD(raindistance);
+				WRITE_COORD(Rain_windX);
+				WRITE_COORD(Rain_windY);
+				WRITE_COORD(Rain_randX);
+				WRITE_COORD(Rain_randY);
+				WRITE_SHORT(rainmode);
+				WRITE_COORD(rainheight);
+			MESSAGE_END();
+
+			if (Rain_dripsPerSecond)
+				ALERT(at_aiconsole, "Sending enabling rain message\n");
+			else
+				ALERT(at_aiconsole, "Sending disabling rain message\n");
+		}
+		else
+		{ // no rain on this map
+			Rain_dripsPerSecond = 0;
+			Rain_windX = 0;
+			Rain_windY = 0;
+			Rain_randX = 0;
+			Rain_randY = 0;
+			Rain_ideal_dripsPerSecond = 0;
+			Rain_ideal_windX = 0;
+			Rain_ideal_windY = 0;
+			Rain_ideal_randX = 0;
+			Rain_ideal_randY = 0;
+			Rain_endFade = 0;
+			Rain_nextFadeUpdate = 0;
+
+			ALERT(at_aiconsole, "Clearing rain data\n");
+		}
+
+		Rain_needsUpdate = 0;
+	}
+	// RAIN END
+
 	// Update Flashlight
-	if( ( m_flFlashLightTime ) && ( m_flFlashLightTime <= gpGlobals->time ) )
+	// buz: infinite flashlight
+	/*if( ( m_flFlashLightTime ) && ( m_flFlashLightTime <= gpGlobals->time ) )
 	{
 		if( FlashlightIsOn() )
 		{
@@ -4465,6 +4990,119 @@ void CBasePlayer::UpdateClientData( void )
 		MESSAGE_BEGIN( MSG_ONE, gmsgFlashBattery, NULL, pev );
 			WRITE_BYTE( m_iFlashBattery );
 		MESSAGE_END();
+	}*/
+
+	// buz: update gasmask
+	if (m_iUpdateGasMask)
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgGasMask, NULL, pev );
+			WRITE_BYTE(m_iGasMaskOn);
+		MESSAGE_END();
+
+		m_iUpdateGasMask = 0;
+	}
+
+	// buz: update head shield
+	// 0 off, 1 on, 2 fast on
+	if (m_iUpdateHeadShield)
+	{
+		if (m_iUpdateHeadShield == 2)
+		{
+			if (m_iHeadShieldOn)
+			{
+				MESSAGE_BEGIN( MSG_ONE, gmsgHeadShield, NULL, pev );
+					WRITE_BYTE(2);
+				MESSAGE_END();
+			}
+			// dont send "fast off" update, because client sets it by default
+		}
+		else
+		{
+			if (m_iHeadShieldOn)
+			{
+				MESSAGE_BEGIN( MSG_ONE, gmsgHeadShield, NULL, pev );
+					WRITE_BYTE(1);
+				MESSAGE_END();
+			}
+			else
+			{
+				MESSAGE_BEGIN( MSG_ONE, gmsgHeadShield, NULL, pev );
+					WRITE_BYTE(0);
+				MESSAGE_END();
+			}
+		}
+		m_iUpdateHeadShield = 0;
+	}
+
+	// buz: update mp3
+	if (m_iMp3NeedsUpdate)
+	{
+		if (FStringNull(m_strCurrentMp3))
+		{
+			MESSAGE_BEGIN( MSG_ONE, gmsgMP3, NULL, pev );
+				WRITE_BYTE(0); // turn off
+				if (m_iMp3NeedsUpdate == 2)
+					WRITE_COORD(0); // level 2 update: stops immediatly
+				else
+					WRITE_COORD(5.0); // update during game - slowly turn off
+			MESSAGE_END();
+			ALERT(at_aiconsole, "MP3 player: turning off\n");
+		}
+		else
+		{
+			MESSAGE_BEGIN( MSG_ONE, gmsgMP3, NULL, pev );
+				WRITE_BYTE(1); // play
+				WRITE_STRING(STRING(m_strCurrentMp3));
+			MESSAGE_END();
+			ALERT(at_aiconsole, "MP3 player: playing file [%s]\n", STRING(m_strCurrentMp3));
+		}
+		
+		m_iMp3NeedsUpdate = 0;
+	}
+
+	// buz: update goal window
+	if (m_iGoalNeedsUpdate)
+	{
+		if (FStringNull(m_strCurrentGoalName))
+		{
+			MESSAGE_BEGIN( MSG_ONE, gmsgTabPanel, NULL, pev );
+				WRITE_BYTE(0); // turn off
+			MESSAGE_END();
+			ALERT(at_aiconsole, "Player goal window cleared\n");
+		}
+		else
+		{
+			int flags = 1;
+			if (!FStringNull(m_strCurrentGoalTitleName))
+				flags |= TP_FL_TITLE;
+
+			if (!FStringNull(m_strCurrentGoalImageName))
+				flags |= TP_FL_IMAGE;
+
+			if (m_iGoalNeedsUpdate != 2)
+				flags |= TP_FL_POPUP;
+
+			MESSAGE_BEGIN( MSG_ONE, gmsgTabPanel, NULL, pev );
+				WRITE_BYTE(flags); // show
+				WRITE_STRING(STRING(m_strCurrentGoalName));
+
+				if (flags & TP_FL_TITLE)
+					WRITE_STRING(STRING(m_strCurrentGoalTitleName));
+
+				if (flags & TP_FL_IMAGE)
+					WRITE_STRING(STRING(m_strCurrentGoalImageName));				
+			MESSAGE_END();
+			ALERT(at_aiconsole, "Player goal description set\n");
+		}
+		
+		m_iGoalNeedsUpdate = 0;
+	}
+
+	// buz: send particle systems
+	if (!m_iInitMessagesSent)
+	{
+		SendInitMessages();
+		m_iInitMessagesSent = 1;
 	}
 
 	if( m_iTrain & TRAIN_NEW )
@@ -4531,11 +5169,32 @@ void CBasePlayer::UpdateClientData( void )
 
 	SendAmmoUpdate();
 
+	// buz: update spec machinegun state
+	if (m_pSpecTank)
+	{
+		m_pSpecTank->Use( this, this, USE_SET, 3 ); // update client data
+	}
+
 	// Update all the items
 	for( int i = 0; i < MAX_ITEM_TYPES; i++ )
 	{
 		if( m_rgpPlayerItems[i] )  // each item updates it's successors
 			m_rgpPlayerItems[i]->UpdateClientData( this );
+	}
+
+	// buz: fix bug with crosshairs: send weapon update message if
+	// no one item didnt sent it before
+	if ( !m_fWeapon )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgCurWeapon, NULL, pev );
+			WRITE_BYTE( 0 );
+			WRITE_BYTE( 0 );
+			WRITE_BYTE( 0 );
+		MESSAGE_END();
+
+	//	m_iClientClip = m_iClip;
+	//	m_iClientWeaponState = state;
+		m_fWeapon = TRUE;
 	}
 
 	// Cache and client weapon change
@@ -4548,6 +5207,99 @@ void CBasePlayer::UpdateClientData( void )
 		UpdateStatusBar();
 		m_flNextSBarUpdateTime = gpGlobals->time + 0.2f;
 	}
+
+	// Wargon: Если костюма нет, то фонарик выключается.
+	if (!(pev->weapons & (1<<WEAPON_SUIT)) && FlashlightIsOn())
+		FlashlightTurnOff();
+
+	// Wargon: Серверный код иконки юза.
+	CBaseEntity *pObject = NULL;
+	CBaseEntity *pClosest = NULL;
+	Vector vecLOS;
+	float flMaxDot = VIEW_FIELD_NARROW;
+	float flDot;
+	int caps;
+	TraceResult tr;
+	UTIL_MakeVectors( pev->v_angle );
+	UTIL_TraceLine( pev->origin + pev->view_ofs, pev->origin + pev->view_ofs + (gpGlobals->v_forward * PLAYER_SEARCH_RADIUS), dont_ignore_monsters, ENT(pev), &tr );
+	if (tr.pHit)
+	{
+		pObject = CBaseEntity::Instance(tr.pHit);
+		if (!pObject || !(pObject->ObjectCaps() & (FCAP_IMPULSE_USE | FCAP_CONTINUOUS_USE | FCAP_ONOFF_USE)) || (pObject->ObjectCaps() & FCAP_HIDE_USE))
+			pObject = NULL;
+	}
+	if (!pObject)
+	{
+		while ((pObject = UTIL_FindEntityInSphere( pObject, pev->origin, PLAYER_SEARCH_RADIUS )) != NULL)
+		{
+			caps = pObject->ObjectCaps();
+			if (caps & (FCAP_IMPULSE_USE | FCAP_CONTINUOUS_USE | FCAP_ONOFF_USE) && !(caps & FCAP_ONLYDIRECT_USE) && !(pObject->ObjectCaps() & FCAP_HIDE_USE))
+			{
+				CBaseMonster *pMonster = pObject->MyMonsterPointer();
+				if (pMonster)
+				{
+					Vector mins, maxs;
+					pMonster->ExtractBbox(pMonster->pev->sequence, mins, maxs);
+					vecLOS = (((mins + maxs) * 0.5) + pMonster->pev->origin - (pev->origin + pev->view_ofs));
+					vecLOS = UTIL_ClampVectorToBox( vecLOS, ((mins + maxs) * 0.5) );
+				}
+				else
+				{
+					vecLOS = (VecBModelOrigin( pObject->pev ) - (pev->origin + pev->view_ofs));
+					vecLOS = UTIL_ClampVectorToBox( vecLOS, pObject->pev->size * 0.5 );
+				}
+				flDot = DotProduct (vecLOS, gpGlobals->v_forward);
+				if (flDot > flMaxDot || vecLOS == g_vecZero )
+				{
+					pClosest = pObject;
+					flMaxDot = flDot;
+				}
+			}
+		}
+		pObject = pClosest;
+	}
+	if (!pObject)
+	{
+		UTIL_TraceLine( pev->origin + pev->view_ofs, pev->origin + pev->view_ofs + (gpGlobals->v_forward * PLAYER_DISTUSE_RADIUS), dont_ignore_monsters, ENT(pev), &tr );
+		if (tr.pHit)
+		{
+			pObject = CBaseEntity::Instance(tr.pHit);
+			if (!pObject || !(pObject->ObjectCaps() & FCAP_DISTANCE_USE) || (pObject->ObjectCaps() & FCAP_HIDE_USE))
+				pObject = NULL;
+		}
+	}
+	if ((pObject) && !((m_pTank != NULL) || (m_pSpecTank)))
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgCanUse, NULL, pev );
+			WRITE_BYTE(1);
+		MESSAGE_END();
+	}
+	else
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgCanUse, NULL, pev );
+			WRITE_BYTE(0);
+		MESSAGE_END();
+	}
+}
+
+//=========================================================
+// buz: PlayerSetMP3 - sets mp3 file playing for this client
+//=========================================================
+void CBasePlayer::PlayerSetMP3( string_t strindex )
+{
+	m_strCurrentMp3 = strindex;
+	m_iMp3NeedsUpdate = 1;
+}
+
+//=========================================================
+// buz: PlayerSetGoalDesc - sets goal description for this client
+//=========================================================
+void CBasePlayer::PlayerSetGoalDesc( string_t strindex, string_t title, string_t imgname )
+{
+	m_strCurrentGoalName = strindex;
+	m_strCurrentGoalTitleName = title;
+	m_strCurrentGoalImageName = imgname;
+	m_iGoalNeedsUpdate = 1;
 }
 
 //=========================================================
@@ -5153,6 +5905,16 @@ private:
 	int m_iTrip;
 	int m_iGren;
 	int m_iHornet;
+// buz: paranoia ammos
+	int m_iAps;
+	int m_iBarret;
+	int m_iAk;
+	int m_iAsval;
+	int m_iRpk;
+	int m_iGroza;
+	int m_iPK;
+	int m_iRemoveGasMask;
+	int m_iRemoveShield;
 };
 
 LINK_ENTITY_TO_CLASS( player_weaponstrip, CStripWeapons );
@@ -5171,6 +5933,16 @@ TYPEDESCRIPTION	CStripWeapons::m_SaveData[] =
 	DEFINE_FIELD( CStripWeapons, m_iTrip, FIELD_INTEGER ),
 	DEFINE_FIELD( CStripWeapons, m_iGren, FIELD_INTEGER ),
 	DEFINE_FIELD( CStripWeapons, m_iHornet, FIELD_INTEGER ),
+	// buz: paranoia ammos
+	DEFINE_FIELD( CStripWeapons, m_iAps, FIELD_INTEGER ),
+	DEFINE_FIELD( CStripWeapons, m_iBarret, FIELD_INTEGER ),
+	DEFINE_FIELD( CStripWeapons, m_iAk, FIELD_INTEGER ),
+	DEFINE_FIELD( CStripWeapons, m_iAsval, FIELD_INTEGER ),
+	DEFINE_FIELD( CStripWeapons, m_iRpk, FIELD_INTEGER ),
+	DEFINE_FIELD( CStripWeapons, m_iGroza, FIELD_INTEGER ),
+	DEFINE_FIELD( CStripWeapons, m_iPK, FIELD_INTEGER ),
+	DEFINE_FIELD( CStripWeapons, m_iRemoveGasMask, FIELD_INTEGER ),
+	DEFINE_FIELD( CStripWeapons, m_iRemoveShield, FIELD_INTEGER ),
 };
 
 IMPLEMENT_SAVERESTORE( CStripWeapons, CPointEntity );
@@ -5237,6 +6009,52 @@ void CStripWeapons :: KeyValue( KeyValueData *pkvd )
 		m_iHornet = atoi(pkvd->szValue);
 		pkvd->fHandled = TRUE;
 	}
+// buz: paranoia ammos
+	else if (FStrEq(pkvd->szKeyName, "aps"))
+	{
+		m_iAps = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "barret"))
+	{
+		m_iBarret = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "ak"))
+	{
+		m_iAk = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "asval"))
+	{
+		m_iAsval = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "groza"))
+	{
+		m_iGroza = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "rpk"))
+	{
+		m_iRpk = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "painkillers"))
+	{
+		m_iPK = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "gasmask"))
+	{
+		m_iRemoveGasMask = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "shield"))
+	{
+		m_iRemoveShield = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
 	else
 		CBaseEntity::KeyValue( pkvd );
 }
@@ -5256,8 +6074,27 @@ void CStripWeapons::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE
 
 	if( pPlayer )
 	{
+		// buz: dont touch my gasmask and shield!
+		pev->spawnflags |= (1<<WEAPON_GASMASK | 1<<WEAPON_HEADSHIELD);
 		pPlayer->RemoveItems( pev->spawnflags, m_i9mm, m_i357, m_iBuck, m_iBolt,
-				m_iARGren, m_iRock, m_iUranium, m_iSatchel, m_iSnark, m_iTrip, m_iGren, m_iHornet);
+				m_iARGren, m_iRock, m_iUranium, m_iSatchel, m_iSnark, m_iTrip, m_iGren, m_iHornet,
+				m_iAps, m_iBarret, m_iAk, m_iAsval, m_iRpk, m_iGroza, m_iPK);
+		
+		// buz
+		if (m_iRemoveGasMask)
+		{
+			if (pPlayer->m_iGasMaskOn)
+				pPlayer->ToggleGasMask();
+
+			pPlayer->pev->weapons &= ~(1<<WEAPON_GASMASK);
+		}
+		if (m_iRemoveShield)
+		{
+			if (pPlayer->m_iHeadShieldOn)
+				pPlayer->ToggleHeadShield();
+
+			pPlayer->pev->weapons &= ~(1<<WEAPON_HEADSHIELD);
+		}
 //		pPlayer->RemoveAllItems( FALSE );
 	}
 }

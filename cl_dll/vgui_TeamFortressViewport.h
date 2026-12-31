@@ -23,6 +23,15 @@
 #include <VGUI_ScrollPanel.h>
 #include <VGUI_ScrollBar.h>
 #include <VGUI_Slider.h>
+#include "vgui_tabpanel2.h"
+#include "vgui_subtitles.h" // buz
+#include "vgui_radio.h" // buz
+#include "vgui_pickup.h" // buz
+//#include "vgui_hud.h" // buz
+
+#define MAX_PICKUP_MESSAGES			14
+#define PICKUP_MESSAGES_DISTANCE	(YRES(25))
+#define PICKUP_MESSAGES_MINHEIGHT	(YRES(370))
 
 // custom scheme handling
 #include "vgui_SchemeManager.h"
@@ -56,8 +65,19 @@ class CClassMenuPanel;
 class CTeamMenuPanel;
 class TeamFortressViewport;
 
-char *GetVGUITGAName( const char *pszName );
-BitmapTGA *LoadTGAForRes( const char* pImageName );
+// buz
+class CParanoiaTextPanel;
+class CHud2;
+class CTabPanel;
+class CTips;
+class CScreenMessage;
+class CGammaView;
+
+// Wargon: Скроллящийся текст.
+class CScrollingMessage;
+
+char* GetVGUITGAName(const char *pszName);
+BitmapTGA *LoadTGAForRes(const char* pImageName);
 void ScaleColors( int &r, int &g, int &b, int a );
 extern const char *sTFClassSelection[];
 extern int sTFValidClassInts[];
@@ -503,11 +523,11 @@ private:
 	int			 m_iUser3;
 
 	// VGUI Menus
-	void		 CreateTeamMenu( void );
-	CMenuPanel*	 ShowTeamMenu( void );
-	void		 CreateClassMenu( void );
-	CMenuPanel*	 ShowClassMenu( void );
-	void		 CreateSpectatorMenu( void );
+//	void		 CreateTeamMenu( void );
+//	CMenuPanel*	 ShowTeamMenu( void );
+//	void		 CreateClassMenu( void );
+//	CMenuPanel*	 ShowClassMenu( void );
+//	void		 CreateSpectatorMenu( void );
 	
 	// Scheme handler
 	CSchemeManager m_SchemeManager;
@@ -550,7 +570,7 @@ public:
 	void UpdateCommandMenu(int menuIndex);
 	void UpdateOnPlayerInfo( void );
 	void UpdateHighlights( void );
-	void UpdateSpectatorPanel( void );
+//	void UpdateSpectatorPanel( void );
 
 	int	 KeyInput( int down, int keynum, const char *pszCurrentBinding );
 	void InputPlayerSpecial( void );
@@ -600,6 +620,18 @@ public:
 	int MsgFunc_SpecFade( const char *pszName, int iSize, void *pbuf );	
 	int MsgFunc_ResetFade( const char *pszName, int iSize, void *pbuf );	
 
+	// buz
+	int MsgFunc_ShowTextWindow( const char *pszName, int iSize, void *pbuf );
+
+	// buz
+	void CreatePickupMessagePanels();
+	void InitializePickupMessagePanels();
+	void CheckCurrentPickupMessagePanel(); // called from message panels...
+	void AddPickupMessage( client_textmessage_t *msg );
+
+	CPickupMessage* m_pPickupMessages[MAX_PICKUP_MESSAGES];
+	int m_iCurrentPickupMessage;
+
 	// Input
 	bool SlotInput( int iSlot );
 
@@ -612,16 +644,30 @@ public:
 
 public:
 	// VGUI Menus
+	// buz: remove some unused shit..
 	CMenuPanel		*m_pCurrentMenu;
-	CTeamMenuPanel	*m_pTeamMenu;
+//	CTeamMenuPanel	*m_pTeamMenu;
 	int						m_StandardMenu;	// indexs in m_pCommandMenus
 	int						m_SpectatorOptionsMenu;
 	int						m_SpectatorCameraMenu;
 	int						m_PlayerMenu; // a list of current player
 	CClassMenuPanel	*m_pClassMenu;
 	ScorePanel		*m_pScoreBoard;
-	SpectatorPanel *m_pSpectatorPanel;
+//	SpectatorPanel *		m_pSpectatorPanel;
 	char			m_szServerName[ MAX_SERVERNAME_LENGTH ];
+
+	// buz
+	CParanoiaTextPanel* m_pParanoiaText;
+	CSubtitle* m_pSubtitle;
+	CRadioIcon* m_pRadio;
+	CHud2* m_pHud2;
+	CTabPanel *m_pTabPanel;
+	CTips *m_pTips;
+	CGammaView *m_pGamma;
+	CScreenMessage *m_pScreenMsg;
+
+	// Wargon: Скроллящийся текст.
+	CScrollingMessage *m_pScrollingMsg;
 };
 
 //============================================================
@@ -818,7 +864,7 @@ public:
 		// hide the menu 
 		gViewPort->HideCommandMenu();
 
-		gViewPort->UpdateSpectatorPanel();
+//		gViewPort->UpdateSpectatorPanel();
 	}
 };
 

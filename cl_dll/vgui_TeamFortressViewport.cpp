@@ -22,6 +22,8 @@
 #include <VGUI_Scheme.h>
 #include <VGUI_App.h>
 
+#include "vgui_paranoiatext.h"// buz
+
 #include "hud.h"
 #include "cl_util.h"
 #include "camera.h"
@@ -49,6 +51,16 @@
 
 void IgnoreNextMouseDelta();
 
+#include "vgui_subtitles.h"// buz
+#include "vgui_radio.h"// buz
+#include "vgui_hud.h" // buz
+#include "vgui_tabpanel2.h" // buz
+#include "vgui_tips.h" // buz
+#include "vgui_gamma.h" // buz
+#include "vgui_screenmsg.h" // buz
+
+
+extern int g_iVisibleMouse;
 class CCommandMenu;
 
 // Scoreboard positions
@@ -67,6 +79,118 @@ extern CMenuPanel *CMessageWindowPanel_Create( const char *szMOTD, const char *s
 extern float *GetClientColor( int clientIndex );
 
 using namespace vgui;
+/*
+typedef struct tga_s {
+  unsigned char IDLength, ColorMapType, ImageType;
+  unsigned short ColorMapStart;		//
+  unsigned short ColorMapLength;	// unused
+  unsigned char ColorMapDepth;		//
+  unsigned short XOrigin, YOrigin, Width, Height;
+  unsigned char ColorBits, ImageDescriptor;
+} tga_t;
+
+
+//buz test
+class CTestPanel : public Panel
+{
+public:
+	CTestPanel() : Panel(0, 0, ScreenWidth, ScreenHeight)
+	{
+		setPaintBackgroundEnabled(false);
+		setPaintEnabled(true);
+
+		int fontFileLength;
+		void* pFontData = gEngfuncs.COM_LoadFile( "gfx/vgui/fonts/640_Default Text.tga", 5, &fontFileLength );
+		if(!pFontData)
+			gEngfuncs.Con_Printf("Missing bitmap font\n");
+
+	fffffffff	tga_t* tgaDesc = (tga_t*)pFontData;
+		gEngfuncs.Con_Printf("Description length: %d\n", tgaDesc->IDLength);
+		gEngfuncs.Con_Printf("Color map: %d\n", tgaDesc->ColorMapType);
+		gEngfuncs.Con_Printf("Image type: %d\n", tgaDesc->ImageType);
+		gEngfuncs.Con_Printf("color map start: %d\n", tgaDesc->ColorMapStart);
+		gEngfuncs.Con_Printf("color map length: %d\n", tgaDesc->ColorMapLength);
+		gEngfuncs.Con_Printf("color map depth: %d\n", tgaDesc->ColorMapDepth);
+		gEngfuncs.Con_Printf("X origin: %d\n", tgaDesc->XOrigin);
+		gEngfuncs.Con_Printf("Y origin: %d\n", tgaDesc->YOrigin);
+		gEngfuncs.Con_Printf("Width: %d\n", tgaDesc->Width);
+		gEngfuncs.Con_Printf("Height: %d\n", tgaDesc->Width);
+		gEngfuncs.Con_Printf("Colorbits: %d\n", tgaDesc->ColorBits);
+
+		tgaDesc++;
+		char* pFileData = (char*)tgaDesc;
+		for (int i=0; i < 20; i++, pFileData++)
+		{
+			char byte = *pFileData;
+			gEngfuncs.Con_Printf("byte n%d: %d\n", i, byte);
+		}	fffffffff
+
+		m_pFont = new Font("Arial",pFontData,fontFileLength,17,0,0,0,false,false,false,false);
+		//m_pFont = new Font("Arial",17,0,0,0,false,false,false,false);
+	}
+
+	~CTestPanel()
+	{
+		if (m_pFont) delete m_pFont;
+	}
+
+	void paint()
+	{
+		if (!m_pFont)
+		{
+			return;
+		}
+
+		drawSetColor(0, 0, 0, 0);
+		drawFilledRect(0, 0, getWide(), getTall()/3);
+
+		drawSetTextFont(m_pFont);
+		drawSetTextColor(0, 250, 0, 0);
+
+	fff	char* pos = "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+		int xpos = 0;
+		
+		while(*pos != 0)
+		{
+			drawPrintChar(xpos, 0, *pos);
+			pos++;
+			xpos += 16;
+		}
+
+		pos = "абвгдежзийклмнопрстуфхцчшщъыьэюя";
+		xpos = 0;
+
+		while(*pos != 0)
+		{
+			drawPrintChar(xpos, 17, *pos);
+			pos++;
+			xpos += 16;
+		} fffffffffff
+		drawSetTextPos(0,17);
+		char* textstring = "Изначально именовалась в правительственных объектах...";
+		drawPrintText(textstring, strlen(textstring) - 1);
+
+		int xpos = 0;
+		while(*textstring != 0)
+		{
+			int a, b, c;
+			drawPrintChar(xpos, 0, *textstring);
+			textstring++;
+			m_pFont->getCharABCwide(*textstring, a, b, c);
+			xpos += (b + a + c);
+		}
+
+		int wide, tall;
+		m_pFont->getTextSize("Изначально именовалась в правительственных объектах...", wide, tall);
+		drawSetColor(100, 0, 0, 0);
+		drawFilledRect(0, 34, wide, 34+tall);
+		//gEngfuncs.Con_Printf("wide %d, tall %d\n", wide, tall);
+	}
+
+private:
+	Font*	m_pFont;
+};
+*/
 
 // Team Colors
 int iNumberOfTeamColors = 5;
@@ -498,18 +622,31 @@ TeamFortressViewport::TeamFortressViewport( int x, int y, int wide, int tall ) :
 {
 	gViewPort = this;
 	m_iInitialized = false;
-	m_pTeamMenu = NULL;
+//	m_pTeamMenu = NULL;
 	m_pClassMenu = NULL;
 	m_pScoreBoard = NULL;
-	m_pSpectatorPanel = NULL;
+//	m_pSpectatorPanel = NULL;
 	m_pCurrentMenu = NULL;
 	m_pCurrentCommandMenu = NULL;
+	m_pParanoiaText = NULL; // buz
+	m_pHud2 = NULL; // buz
+	m_pTabPanel = NULL; // buz
+	m_pSubtitle = NULL; // buz
+	m_pTips = NULL; // buz
+	m_pScreenMsg = NULL;
+	m_pRadio = NULL; // buz
+	m_pGamma = NULL; // buz
+
+	// Wargon: Скроллящийся текст.
+	m_pScrollingMsg = NULL;
+
+	CreatePickupMessagePanels(); // buz
 
 	Initialize();
 	addInputSignal( new CViewPortInputHandler );
 
-	int r, g, b, a;
-
+/*	int r, g, b, a;
+	
 	Scheme* pScheme = App::getInstance()->getScheme();
 
 	// primary text color
@@ -555,12 +692,12 @@ TeamFortressViewport::TeamFortressViewport( int x, int y, int wide, int tall ) :
 		pScheme->setFont( Scheme::sf_primary3, m_SchemeManager.getFont( hCommandMenuScheme ) );
 	}
 
-	App::getInstance()->setScheme( pScheme );
+	App::getInstance()->setScheme(pScheme);*/
 
 	// VGUI MENUS
-	CreateTeamMenu();
-	CreateClassMenu();
-	CreateSpectatorMenu();
+//	CreateTeamMenu();
+//	CreateClassMenu();
+//	CreateSpectatorMenu();
 	CreateScoreBoard();
 	// Init command menus
 	m_iNumMenus = 0;
@@ -583,6 +720,43 @@ TeamFortressViewport::TeamFortressViewport( int x, int y, int wide, int tall ) :
 	m_pCommandMenus[m_PlayerMenu]->m_iSpectCmdMenu = 1;
 
 	UpdatePlayerMenu(m_PlayerMenu);
+
+//	CTestPanel* pan = new CTestPanel;
+//	pan->setParent(this);
+//	pan->setVisible(true);
+
+	m_pHud2 = new CHud2();
+	m_pHud2->setParent(this);
+	m_pHud2->setVisible(true);
+
+	// buz
+	m_pSubtitle = new CSubtitle();
+	m_pSubtitle->setParent(this);
+	m_pSubtitle->setVisible(false);
+
+	// buz
+	m_pRadio = new CRadioIcon();
+	m_pRadio->setParent(this);
+
+	// buz
+	m_pTabPanel = new CTabPanel();
+	m_pTabPanel->setParent(this);
+
+	// buz
+	m_pTips = new CTips();
+	m_pTips->setParent(this);
+
+	// buz
+	m_pGamma = new CGammaView();
+	m_pGamma->setParent(this);
+
+	// buz
+	m_pScreenMsg = new CScreenMessage();
+	m_pScreenMsg->setParent(this);
+
+	// Wargon: Скроллящийся текст.
+	m_pScrollingMsg = new CScrollingMessage();
+	m_pScrollingMsg->setParent(this);
 }
 
 //-----------------------------------------------------------------------------
@@ -591,24 +765,48 @@ TeamFortressViewport::TeamFortressViewport( int x, int y, int wide, int tall ) :
 void TeamFortressViewport::Initialize( void )
 {
 	// Force each menu to Initialize
-	if( m_pTeamMenu )
-	{
-		m_pTeamMenu->Initialize();
-	}
-	if( m_pClassMenu )
-	{
-		m_pClassMenu->Initialize();
-	}
-	if( m_pScoreBoard )
+//	if (m_pTeamMenu)
+//	{
+//		m_pTeamMenu->Initialize();
+//	}
+//	if (m_pClassMenu)
+//	{
+//		m_pClassMenu->Initialize();
+//	}
+	if (m_pScoreBoard)
 	{
 		m_pScoreBoard->Initialize();
 		HideScoreBoard();
 	}
-	if( m_pSpectatorPanel )
+//	if (m_pSpectatorPanel)
+//	{
+//		// Spectator menu doesn't need initializing
+//		m_pSpectatorPanel->setVisible( false );
+//	}
+
+	// buz
+	if (m_pParanoiaText)
 	{
-		// Spectator menu doesn't need initializing
-		m_pSpectatorPanel->setVisible( false );
+		m_pParanoiaText->setVisible(false);
+		UpdateCursorState();
 	}
+	if (m_pRadio)
+		m_pRadio->Initialize(); // buz
+	if (m_pSubtitle)
+		m_pSubtitle->Initialize(); // buz
+	if (m_pHud2)
+		m_pHud2->Initialize(); // buz
+	if (m_pTabPanel)
+		m_pTabPanel->Initialize(); // buz
+	if (m_pTips)
+		m_pTips->Initialize(); // buz
+	if (m_pScreenMsg)
+		m_pScreenMsg->Initialize(); // buz
+	// Wargon: Скроллящийся текст.
+	if (m_pScrollingMsg)
+		m_pScrollingMsg->Initialize();
+
+	InitializePickupMessagePanels(); // buz
 
 	// Make sure all menus are hidden
 	HideVGUIMenu();
@@ -1175,7 +1373,7 @@ void TeamFortressViewport::UpdatePlayerMenu(int menuIndex)
 
 void COM_FileBase( const char *in, char *out );
 
-void TeamFortressViewport::UpdateSpectatorPanel()
+/*void TeamFortressViewport::UpdateSpectatorPanel()
 {
 	m_iUser1 = g_iUser1;
 	m_iUser2 = g_iUser2;
@@ -1284,15 +1482,17 @@ void TeamFortressViewport::UpdateSpectatorPanel()
 
 		m_pSpectatorPanel->m_ExtraInfo->setText( szText );
 
-		/*
-		int timer = (int)( gHUD.m_roundTimer.m_flTimeEnd - gHUD.m_flTime );
 
-		if( timer < 0 )
-			timer = 0;
-
-		safe_snprintf( szText, sizeof( szText ), "%d:%02d\n", ( timer / 60 ), ( timer % 60 ) );
-
-		m_pSpectatorPanel->m_CurrentTime->setText( szText ); */
+	//	int timer = (int)( gHUD.m_roundTimer.m_flTimeEnd - gHUD.m_flTime );
+//
+//		if ( timer < 0 )
+//			 timer	= 0;
+//
+//		_snprintf ( szText, 63, "%d:%02d\n", (timer / 60), (timer % 60) );
+//		
+//		szText[63] = 0;
+//				
+//		m_pSpectatorPanel->m_CurrentTime->setText( szText );
 
 		// update spectator panel
 		gViewPort->m_pSpectatorPanel->Update();
@@ -1306,8 +1506,8 @@ void TeamFortressViewport::UpdateSpectatorPanel()
 		}
 	}
 
-	m_flSpectatorPanelLastUpdated = gHUD.m_flTime + 1.0; // update every second
-}
+	m_flSpectatorPanelLastUpdated = gHUD.m_flTime + 1.0; // update every seconds
+}*/
 
 //======================================================================
 void TeamFortressViewport::CreateScoreBoard( void )
@@ -1467,9 +1667,9 @@ void TeamFortressViewport::ShowVGUIMenu( int iMenu )
 
 	switch( iMenu )
 	{
-	case MENU_TEAM:		
-		pNewMenu = ShowTeamMenu(); 
-		break;
+//	case MENU_TEAM:		
+//		pNewMenu = ShowTeamMenu(); 
+//		break;
 
 	// Map Briefing removed now that it appears in the team menu
 	case MENU_MAPBRIEFING:
@@ -1487,9 +1687,9 @@ void TeamFortressViewport::ShowVGUIMenu( int iMenu )
 	case MENU_SPECHELP:
 		pNewMenu = CreateTextWindow( SHOW_SPECHELP );
 		break;
-	case MENU_CLASS:
-		pNewMenu = ShowClassMenu();
-		break;
+//	case MENU_CLASS:
+//		pNewMenu = ShowClassMenu();
+//		break;
 
 	default:
 		break;
@@ -1572,7 +1772,7 @@ bool TeamFortressViewport::AllowedToPrintText( void )
 // TEAM MENU
 //======================================================================================
 // Bring up the Team selection Menu
-CMenuPanel* TeamFortressViewport::ShowTeamMenu()
+/*CMenuPanel* TeamFortressViewport::ShowTeamMenu()
 {
 	// Don't open menus in demo playback
 	if( gEngfuncs.pDemoAPI->IsPlayingback() )
@@ -1588,13 +1788,13 @@ void TeamFortressViewport::CreateTeamMenu()
 	m_pTeamMenu = new CTeamMenuPanel( 100, false, 0, 0, ScreenWidth, ScreenHeight );
 	m_pTeamMenu->setParent( this );
 	m_pTeamMenu->setVisible( false );
-}
+}*/
 
 //======================================================================================
 // CLASS MENU
 //======================================================================================
 // Bring up the Class selection Menu
-CMenuPanel* TeamFortressViewport::ShowClassMenu()
+/*CMenuPanel* TeamFortressViewport::ShowClassMenu()
 {
 	// Don't open menus in demo playback
 	if( gEngfuncs.pDemoAPI->IsPlayingback() )
@@ -1610,21 +1810,21 @@ void TeamFortressViewport::CreateClassMenu()
 	m_pClassMenu = new CClassMenuPanel( 100, false, 0, 0, ScreenWidth, ScreenHeight );
 	m_pClassMenu->setParent( this );
 	m_pClassMenu->setVisible( false );
-}
+}*/
 
 //======================================================================================
 //======================================================================================
 // SPECTATOR MENU
 //======================================================================================
 // Spectator "Menu" explaining the Spectator buttons
-void TeamFortressViewport::CreateSpectatorMenu()
+/*void TeamFortressViewport::CreateSpectatorMenu()
 {
 	// Create the Panel
 	m_pSpectatorPanel = new SpectatorPanel( 0, 0, ScreenWidth, ScreenHeight );
 	m_pSpectatorPanel->setParent( this );
 	m_pSpectatorPanel->setVisible( false );
 	m_pSpectatorPanel->Initialize();
-}
+}*/
 
 //======================================================================================
 // UPDATE HUD SECTIONS
@@ -1633,20 +1833,19 @@ void TeamFortressViewport::CreateSpectatorMenu()
 // Recalculate any menus that use it.
 void TeamFortressViewport::UpdateOnPlayerInfo()
 {
-	if( m_pTeamMenu )
-		m_pTeamMenu->Update();
-
-	if( m_pClassMenu )
-		m_pClassMenu->Update();
-
-	if( m_pScoreBoard )
+//	if (m_pTeamMenu)
+//		m_pTeamMenu->Update();
+//	if (m_pClassMenu)
+//		m_pClassMenu->Update();
+	if (m_pScoreBoard)
 		m_pScoreBoard->Update();
 }
 
 void TeamFortressViewport::UpdateCursorState()
 {
 	// Need cursor if any VGUI window is up
-	if( m_pSpectatorPanel->m_menuVisible || m_pCurrentMenu || m_pTeamMenu->isVisible() || GetClientVoiceMgr()->IsInSquelchMode() )
+//	if ( /*m_pSpectatorPanel->m_menuVisible ||*/ m_pCurrentMenu || /*m_pTeamMenu->isVisible() ||*/ m_pServerBrowser->isVisible() || GetClientVoiceMgr()->IsInSquelchMode() )
+	if (m_pParanoiaText && m_pParanoiaText->isVisible())
 	{
 		CurrentMouseInput()->IN_SetVisibleMouse(true);
 		IgnoreNextMouseDelta();
@@ -1698,10 +1897,10 @@ void TeamFortressViewport::paintBackground()
 	{
 		UpdateCommandMenu( m_StandardMenu );
 
-		if( m_pClassMenu )
-		{
-			m_pClassMenu->Update();
-		}
+//		if ( m_pClassMenu )
+//		{
+//			m_pClassMenu->Update();
+//		}
 
 		m_iCurrentTeamNumber = g_iTeamNumber;
 	}
@@ -1714,11 +1913,11 @@ void TeamFortressViewport::paintBackground()
 	}
 
 	// See if the Spectator Menu needs to be update
-	if( ( g_iUser1 != m_iUser1 || g_iUser2 != m_iUser2 ) ||
-		( m_flSpectatorPanelLastUpdated < gHUD.m_flTime ) )
-	{
-		UpdateSpectatorPanel();
-	}
+//	if (	( g_iUser1 != m_iUser1 || g_iUser2 != m_iUser2 ) ||
+//			( m_flSpectatorPanelLastUpdated < gHUD.m_flTime ) )
+//	{
+//		UpdateSpectatorPanel();
+//	}
 
 	// Update the Scoreboard, if it's visible
 	if( m_pScoreBoard->isVisible() && ( m_flScoreBoardLastUpdated < gHUD.m_flTime ) )
@@ -1785,6 +1984,14 @@ bool TeamFortressViewport::SlotInput( int iSlot )
 // Direct Key Input
 int TeamFortressViewport::KeyInput( int down, int keynum, const char *pszCurrentBinding )
 {
+	// buz
+	if (m_pParanoiaText && m_pParanoiaText->isVisible())
+		return m_pParanoiaText->KeyInput(down, keynum, pszCurrentBinding);
+
+	// buz
+	if (down && m_pTabPanel && (keynum == K_TAB))
+		return m_pTabPanel->Toggle();
+
 	// Enter gets out of Spectator Mode by bringing up the Team Menu
 	if( m_iUser1 && gEngfuncs.Con_IsVisible() == false )
 	{
@@ -1833,14 +2040,14 @@ int TeamFortressViewport::KeyInput( int down, int keynum, const char *pszCurrent
 		}
 
 		// Grab jump key on Team Menu as autoassign
-		if( pszCurrentBinding && down && !strcmp( pszCurrentBinding, "+jump" ) )
+/*		if ( pszCurrentBinding && down && !strcmp(pszCurrentBinding, "+jump") )
 		{
 			if( iMenuID == MENU_TEAM )
 			{
 				m_pTeamMenu->SlotInput( 5 );
 				return 0;
 			}
-		}
+		}*/
 
 	}
 
@@ -1911,8 +2118,8 @@ int TeamFortressViewport::MsgFunc_TeamNames( const char *pszName, int iSize, voi
 	}
 
 	// Update the Team Menu
-	if( m_pTeamMenu )
-		m_pTeamMenu->Update();
+//	if (m_pTeamMenu)
+//		m_pTeamMenu->Update();
 
 	return 1;
 }
@@ -2019,9 +2226,39 @@ int TeamFortressViewport::MsgFunc_AllowSpec( const char *pszName, int iSize, voi
 	UpdateCommandMenu( m_StandardMenu );
 
 	// If the team menu is up, update it too
-	if( m_pTeamMenu )
-		m_pTeamMenu->Update();
+//	if (m_pTeamMenu)
+//		m_pTeamMenu->Update();
 
+	return 1;
+}
+
+
+// buz: text windows
+int TeamFortressViewport::MsgFunc_ShowTextWindow(const char *pszName, int iSize, void *pbuf )
+{
+	BEGIN_READ( pbuf, iSize );
+	
+	// only one parameter - text file name
+	char* str = READ_STRING();
+
+	if (m_pParanoiaText)
+	{
+		if (strcmp(m_pParanoiaText->m_loadedFileName, str))
+		{
+			removeChild(m_pParanoiaText);
+			m_pParanoiaText = new CParanoiaTextPanel(str);
+			m_pParanoiaText->setParent(this);
+		}		
+	}
+	else
+	{
+		m_pParanoiaText = new CParanoiaTextPanel(str);
+		m_pParanoiaText->setParent(this);
+	}
+
+	m_pParanoiaText->setVisible(true);
+	m_pParanoiaText->ResetBackground();
+	UpdateCursorState();
 	return 1;
 }
 
@@ -2035,4 +2272,80 @@ int TeamFortressViewport::MsgFunc_ResetFade( const char *pszName, int iSize, voi
 int TeamFortressViewport::MsgFunc_SpecFade( const char *pszName, int iSize, void *pbuf )
 {
 	return 1;
+}
+
+//===========================================
+// buz: pickup messages system
+//
+// works similar to half-life's ammohistory, but uses text instead of images
+//===========================================
+
+void TeamFortressViewport::CreatePickupMessagePanels()
+{
+	m_iCurrentPickupMessage = 0;
+	int h = PICKUP_MESSAGES_MINHEIGHT;
+	for (int i = 0; i < MAX_PICKUP_MESSAGES; i++)
+	{
+		m_pPickupMessages[i] = new CPickupMessage( h );
+		m_pPickupMessages[i]->setParent(this);
+		h -= PICKUP_MESSAGES_DISTANCE;
+	}
+}
+
+
+// hide all messages when another map starts
+void TeamFortressViewport::InitializePickupMessagePanels()
+{
+	m_iCurrentPickupMessage = 0;
+	for (int i = 0; i < MAX_PICKUP_MESSAGES; i++)
+	{
+		if (m_pPickupMessages[i])
+			m_pPickupMessages[i]->Initialize();
+	}
+}
+
+
+// reset m_iCurrentPickupMessage to zero when no active messages
+void TeamFortressViewport::CheckCurrentPickupMessagePanel()
+{
+	for (int i = 0; i < MAX_PICKUP_MESSAGES; i++)
+	{
+		if (m_pPickupMessages[i])
+		{
+			if (m_pPickupMessages[i]->isVisible())
+				return;
+		}
+	}
+
+	m_iCurrentPickupMessage = 0;
+}
+
+void CheckPanel()
+{
+	gViewPort->CheckCurrentPickupMessagePanel();
+}
+
+
+void TeamFortressViewport::AddPickupMessage( client_textmessage_t *msg )
+{
+	CPickupMessage *msgpanel = m_pPickupMessages[m_iCurrentPickupMessage];
+	if (msgpanel)
+	{
+		msgpanel->SetMessage(msg);
+		m_iCurrentPickupMessage++;
+		if (m_iCurrentPickupMessage >= MAX_PICKUP_MESSAGES)
+			m_iCurrentPickupMessage = 0;
+	}
+	else
+		CONPRINT("ACHTUNG! pickup msgpanel is not created!\n");
+}
+
+
+// link to world
+void VGuiAddPickupMessage( client_textmessage_t *msg )
+{
+	if (gViewPort)
+		gViewPort->AddPickupMessage( msg );
+	else
+		gEngfuncs.Con_Printf("Pickup message error: Viewport is not constructed!\n");
 }

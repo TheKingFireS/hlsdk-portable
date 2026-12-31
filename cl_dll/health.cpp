@@ -29,6 +29,9 @@
 
 #include "mobility_int.h"
 
+#include "vgui_TeamFortressViewport.h" // buz
+#include "vgui_hud.h" // buz
+
 DECLARE_MESSAGE( m_Health, Health )
 DECLARE_MESSAGE( m_Health, Damage )
 
@@ -87,6 +90,7 @@ void CHudHealth::Reset( void )
 int CHudHealth::VidInit( void )
 {
 	m_hSprite = 0;
+	//m_hDecoration = gHUD.GetSpriteIndex( "health_decoration" ); // buz
 
 	m_HUD_dmg_bio = gHUD.GetSpriteIndex( "dmg_bio" ) + 1;
 	m_HUD_cross = gHUD.GetSpriteIndex( "cross" );
@@ -111,6 +115,8 @@ int CHudHealth::MsgFunc_Health( const char *pszName, int iSize, void *pbuf )
 		m_fFade = FADE_TIME;
 		m_iHealth = x;
 	}
+
+	gViewPort->m_pHud2->UpdateHealth(x); // buz
 
 	return 1;
 }
@@ -179,9 +185,7 @@ void CHudHealth::GetPainColor( int &r, int &g, int &b )
 
 int CHudHealth::Draw( float flTime )
 {
-	int r, g, b;
-	int a = 0, x, y;
-	int HealthWidth;
+//	gEngfuncs.Con_Printf("drawing health. decindex is %d\n", m_hDecoration);
 
 	if( ( gHUD.m_iHideHUDDisplay & HIDEHUD_HEALTH ) || gEngfuncs.IsSpectateOnly() )
 		return 1;
@@ -189,7 +193,12 @@ int CHudHealth::Draw( float flTime )
 	if( !m_hSprite )
 		m_hSprite = LoadSprite( PAIN_NAME );
 
-	// Has health changed? Flash the health #
+#if (0) // buz: dont draw health!
+	int r, g, b;
+	int a = 0, x, y;
+	int HealthWidth;
+	
+	// Has health changed? Flash the health # // buz - comment from here
 	if( m_fFade )
 	{
 		m_fFade -= ( (float)gHUD.m_flTimeDelta * 20.0f );
@@ -210,11 +219,18 @@ int CHudHealth::Draw( float flTime )
 		a = 255;
 
 	GetPainColor( r, g, b );
-	ScaleColors( r, g, b, a );
+	ScaleColors( r, g, b, a ); // buz - to here
+
+	//r = 255; g = 255; b = 255; //buz
 
 	// Only draw health if we have the suit.
 	if( gHUD.m_iWeaponBits & ( 1 << ( WEAPON_SUIT ) ) )
 	{
+		// buz: draw decoration
+	//	SPR_Set(gHUD.GetSprite(m_hDecoration), 255, 255, 255 );
+	//	SPR_DrawHoles(0, 0, ScreenHeight - (gHUD.GetSpriteRect(m_hDecoration).bottom - gHUD.GetSpriteRect(m_hDecoration).top), &gHUD.GetSpriteRect(m_hDecoration));
+
+// buz- comment from here
 		HealthWidth = gHUD.GetSpriteRect( gHUD.m_HUD_number_0 ).right - gHUD.GetSpriteRect( gHUD.m_HUD_number_0 ).left;
 		int CrossWidth = gHUD.GetSpriteRect( m_HUD_cross ).right - gHUD.GetSpriteRect( m_HUD_cross ).left;
 
@@ -237,6 +253,7 @@ int CHudHealth::Draw( float flTime )
 		//LRC FillRGBA(x, y, iWidth, iHeight, 255, 160, 0, a);
 		FillRGBA( x, y + gHUD.m_iHudNumbersYOffset, iWidth, iHeight, r, g, b, a ); //LRC
 	}
+#endif // buz
 
 	DrawDamage( flTime );
 	return DrawPain( flTime );

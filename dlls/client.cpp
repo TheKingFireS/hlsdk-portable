@@ -51,15 +51,16 @@ extern DLL_GLOBAL int		g_iSkillLevel;
 extern DLL_GLOBAL ULONG		g_ulFrameCount;
 
 extern void CopyToBodyQue( entvars_t* pev );
-extern int giPrecacheGrunt;
 extern int gmsgSayText;
 extern int gmsgHUDColor;
+extern int giPrecacheGrunt;
 extern cvar_t allow_spectators;
 extern cvar_t multibyte_only;
 
 extern int g_teamplay;
 
 void LinkUserMessages( void );
+void DebugListSpreadTable( void ); // buz
 
 /*
  * used by kill command and disconnect command
@@ -533,6 +534,35 @@ void ClientCommand( edict_t *pEntity )
 			}
 		}
 	}
+	else if ( FStrEq(pcmd, "setblend") ) //buz - test set blending func
+	{
+		if (CMD_ARGC() != 3)
+		{
+			ALERT(at_console, "usage: setblend <blend1> <blend2>\n");
+			return;
+		}
+
+		TraceResult tr;
+		UTIL_MakeVectors(pev->v_angle);
+		UTIL_TraceLine(
+			pev->origin + pev->view_ofs,
+			pev->origin + pev->view_ofs + gpGlobals->v_forward * 1000,
+			dont_ignore_monsters, pEntity, &tr); 
+
+		if (tr.pHit)
+		{
+			CBaseEntity *pHitEnt = CBaseEntity::Instance(tr.pHit);
+			if (pHitEnt)
+			{
+				ALERT(at_console, "ok.\n");
+				pHitEnt->pev->blending[0] = atoi( CMD_ARGV(1) );
+				pHitEnt->pev->blending[1] = atoi( CMD_ARGV(2) );				
+				return;
+			}
+		}
+
+		ALERT(at_console, "no ent on the way.\n");
+	}
 	else if ( FStrEq(pcmd, "say" ) )
 	{
 		Host_Say( pEntity, 0 );
@@ -627,7 +657,48 @@ void ClientCommand( edict_t *pEntity )
 		if( pPlayer->IsObserver() )
 			pPlayer->Observer_FindNextPlayer( atoi( CMD_ARGV( 1 ) ) ? true : false );
 	}
-	else if( g_pGameRules->ClientCommand( GetClassPtr( (CBasePlayer *)pev ), pcmd ) )
+	else if (FStrEq(pcmd, "listspread" ))
+	{
+		DebugListSpreadTable();
+	}
+	else if (FStrEq(pcmd, "gasmask" ))
+	{
+		CBasePlayer * pPlayer = GetClassPtr((CBasePlayer *)pev);
+		pPlayer->ToggleGasMask();
+	}
+	else if (FStrEq(pcmd, "headshield" ))
+	{
+		CBasePlayer * pPlayer = GetClassPtr((CBasePlayer *)pev);
+		pPlayer->ToggleHeadShield();
+	}
+	else if (FStrEq(pcmd, "painkiller" ))
+	{
+		CBasePlayer * pPlayer = GetClassPtr( (CBasePlayer *)pev );
+		int i = pPlayer->GetAmmoIndex( "painkillers" );
+
+		if ( i < 0 || i >= MAX_AMMO_SLOTS )
+			return;
+
+		if (pPlayer->m_rgAmmo[i] > 0)
+		{
+			if (pPlayer->TakeHealth( gSkillData.painkillerCapacity, DMG_GENERIC ))
+			{
+				pPlayer->m_rgAmmo[i]--;
+				EMIT_SOUND_DYN( pPlayer->edict(), CHAN_WEAPON, "items/painkiller_use.wav", 1.0, ATTN_NORM, 0, PITCH_NORM );
+
+
+				if (pPlayer->m_rgAmmo[i] == 0)
+					pPlayer->pev->weapons &= ~(1<<WEAPON_PAINKILLER);
+			}
+		}
+	}
+	else if (FStrEq(pcmd, "crash" ))
+	{
+		// crash!
+		int *ptr = 0;
+		*ptr = 5;
+	}
+	else if ( g_pGameRules->ClientCommand( GetClassPtr((CBasePlayer *)pev), pcmd ) )
 	{
 		// MenuSelect returns true only if the command is properly handled,  so don't print a warning
 	}
@@ -963,6 +1034,17 @@ void ClientPrecache( void )
 	PRECACHE_SOUND( SOUND_FLASHLIGHT_ON );
 	PRECACHE_SOUND( SOUND_FLASHLIGHT_OFF );
 
+	// buz
+	PRECACHE_SOUND( SOUND_GASMASK_ON );
+	PRECACHE_SOUND( SOUND_GASMASK_OFF );
+
+	// buz
+	PRECACHE_SOUND( SOUND_SHIELD_ON );
+	PRECACHE_SOUND( SOUND_SHIELD_OFF );
+
+	// buz
+	PRECACHE_SOUND("common/headshot.wav");
+
 	// player gib sounds
 	PRECACHE_SOUND( "common/bodysplat.wav" );
 
@@ -994,6 +1076,14 @@ void ClientPrecache( void )
 	PRECACHE_SOUND( "player/geiger2.wav" );
 	PRECACHE_SOUND( "player/geiger1.wav" );
 
+	// buz
+	PRECACHE_SOUND("items/gasm_breath1.wav");
+	PRECACHE_SOUND("items/gasm_breath2.wav");
+	PRECACHE_SOUND("items/gasm_breath3.wav");
+	PRECACHE_SOUND("items/gasm_breath4.wav");
+
+	PRECACHE_SOUND("items/painkiller_use.wav");
+
 	if( giPrecacheGrunt )
 		UTIL_PrecacheOther( "monster_human_grunt" );
 }
@@ -1007,10 +1097,13 @@ Returns the descriptive name of this .dll.  E.g., Half-Life, or Team Fortress 2
 */
 const char *GetGameDescription()
 {
-	if( g_pGameRules ) // this function may be called before the world has spawned, and the game rules initialized
+	/*if( g_pGameRules ) // this function may be called before the world has spawned, and the game rules initialized
 		return g_pGameRules->GetGameDescription();
-	else
+	else*/
 		return GAME_NAME;
+	/*static char buf[128];
+	sprintf (buf, "Half-Life: Paranoia (last build %s)", __DATE__);
+	return buf;*/
 }
 
 /*
@@ -1204,7 +1297,7 @@ int AddToFullPack( struct entity_state_s *state, int e, edict_t *ent, edict_t *h
 
 	// Ignore if not the host and not touching a PVS/PAS leaf
 	// If pSet is NULL, then the test will always succeed and the entity will be added to the update
-	if( ent != host )
+	if( ent != host && ent->v.renderfx != 70 ) // buz: always send 3d skybox ents
 	{
 		if( !ENGINE_CHECK_VISIBILITY( (const struct edict_s *)ent, pSet ) )
 		{
@@ -1300,7 +1393,8 @@ int AddToFullPack( struct entity_state_s *state, int e, edict_t *ent, edict_t *h
 
 	state->scale		= ent->v.scale;
 	state->solid		= ent->v.solid;
-	state->colormap		= ent->v.colormap;
+	//state->colormap		= ent->v.colormap;
+	state->colormap		= ENTINDEX(ent); // buz: particle system will search by this
 
 	state->movetype		= ent->v.movetype;
 	state->sequence		= ent->v.sequence;
@@ -1814,6 +1908,24 @@ void UpdateClientData( const struct edict_s *ent, int sendweapons, struct client
 
 	cd->pushmsec		= pev->pushmsec;
 
+	// buz: send spread angle value
+	CBasePlayer *pDataPlayer = (CBasePlayer *)CBasePlayer::Instance( (entvars_t *)&ent->v );
+	if (pDataPlayer && pDataPlayer->m_pActiveItem)
+	{
+		Vector vecSpread = pDataPlayer->m_pActiveItem->GetSpreadVec();
+		// buz: spread is very small value to send it on network directly
+		vecSpread = vecSpread * 500;
+		cd->vuser1 = vecSpread;
+
+		// buz: send gun mode for hud indication
+		cd->vuser2.x = pDataPlayer->m_pActiveItem->GetMode();
+	}
+	else
+	{
+		cd->vuser1 = Vector(0, 0, 0);
+		cd->vuser2.x = 0;
+	}
+
 	// Spectator mode
 	if( pevOrg != NULL )
 	{
@@ -1826,7 +1938,7 @@ void UpdateClientData( const struct edict_s *ent, int sendweapons, struct client
 		cd->iuser1		= pev->iuser1;
 		cd->iuser2		= pev->iuser2;
 	}
-#if CLIENT_WEAPONS
+/*#if CLIENT_WEAPONS
 	if( sendweapons )
 	{
 		if( pl )
@@ -1868,7 +1980,7 @@ void UpdateClientData( const struct edict_s *ent, int sendweapons, struct client
 			}
 		}
 	}
-#endif
+#endif*/
 }
 
 /*
@@ -1881,11 +1993,15 @@ This is the time to examine the usercmd for anything extra.  This call happens e
 */
 void CmdStart( const edict_t *player, const struct usercmd_s *cmd, unsigned int random_seed )
 {
+	//ALERT(at_console, "got usercmd with lightlevel %f\n", cmd->viewangles[2]);
+
 	entvars_t *pev = (entvars_t *)&player->v;
 	CBasePlayer *pl = (CBasePlayer *)CBasePlayer::Instance( pev );
 
 	if( !pl )
 		return;
+
+	pl->m_fLightlevel = cmd->viewangles[2] > 1 ? 1 : cmd->viewangles[2]; // buz
 
 	if( pl->pev->groupinfo != 0 )
 	{

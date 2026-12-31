@@ -31,6 +31,7 @@
 #include "func_break.h"
 #include "../engine/studio.h" //LRC
 #include "game.h"
+#include "pm_materials.h" // buz
 
 extern DLL_GLOBAL Vector		g_vecAttackDir;
 extern DLL_GLOBAL int			g_iSkillLevel;
@@ -407,6 +408,10 @@ Activity CBaseMonster::GetDeathActivity( void )
 	{
 		// try to pick a region-specific death.
 	case HITGROUP_HEAD:
+
+		// buz: play brains squish sound
+		//ALERT(at_console, "HEADSHOT SOUND\n");
+		UTIL_EmitAmbientSound(ENT(0), vecSrc, "common/headshot.wav", 1, ATTN_NORM, 0, 100);
 		deathActivity = ACT_DIE_HEADSHOT;
 		break;
 	case HITGROUP_STOMACH:
@@ -945,7 +950,8 @@ int CBaseMonster::TakeDamage( entvars_t *pevInflictor, entvars_t *pevAttacker, f
 		{
 			Killed( pevAttacker, GIB_ALWAYS );
 		}
-		else if( bitsDamageType & DMG_NEVERGIB )
+		// Wargon: Никогда не гибать если тип дамаги - DMG_SLASH. (1.1)
+		else if((bitsDamageType & DMG_NEVERGIB ) || (bitsDamageType & DMG_SLASH))
 		{
 			Killed( pevAttacker, GIB_NEVER );
 		}
@@ -1106,6 +1112,14 @@ void RadiusDamage( Vector vecSrc, entvars_t *pevInflictor, entvars_t *pevAttacke
 	{
 		if( pEntity->pev->takedamage != DAMAGE_NO )
 		{
+			// buz: skip grenade damage from player's grenades to invincible monsters
+			if ( pEntity->pev->spawnflags & SF_MONSTER_INVINCIBLE )
+			{
+				CBaseEntity *pEnt = CBaseEntity::Instance( pevAttacker );
+				if (pEnt->IsPlayer())
+					continue;
+			}
+
 			// UNDONE: this should check a damage mask, not an ignore
 			if( iClassIgnore != CLASS_NONE && pEntity->Classify() == iClassIgnore )
 			{
@@ -1375,13 +1389,45 @@ void CBaseMonster::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector v
 {
 	if( pev->takedamage )
 	{
+		if ( pev->spawnflags & SF_MONSTER_INVINCIBLE )
+		{
+			//ALERT(at_console, "yes im incvincible\n");
+			// check for player
+			CBaseEntity *pEnt = CBaseEntity::Instance( pevAttacker );
+			if (pEnt->IsPlayer())
+			{
+				//ALERT(at_console, "ent is player\n");
+				return;
+			}
+
+			// check for owner (it may be grenade, thrown by player)
+			if (pevAttacker->owner)
+			{
+				pEnt = CBaseEntity::Instance( pevAttacker->owner );
+				if (pEnt->IsPlayer())
+				{
+					//ALERT(at_console, "owner is player\n");
+					return;
+				}
+			}
+		}
+
 		m_LastHitGroup = ptr->iHitgroup;
+		TraceBleed( flDamage, vecDir, ptr, bitsDamageType );
+
+		TraceResult btr; // Wargon: Переменная для трейса декали мозгов от хедшотов.
 
 		switch( ptr->iHitgroup )
 		{
 		case HITGROUP_GENERIC:
 			break;
 		case HITGROUP_HEAD:
+			// Wargon: Декаль мозгов от хедшотов.
+			UTIL_TraceLine( ptr->vecEndPos, ptr->vecEndPos + vecDir * 172, ignore_monsters, ENT(pev), &btr );
+			UTIL_CustomDecal( &btr, "brains" );
+
+			// buz: more blood in the head!!! let the brains fly out and smash on ground, muahahaha!!
+			SpawnBlood(ptr->vecEndPos, BloodColor(), flDamage * 4);
 			flDamage *= gSkillData.monHead;
 			break;
 		case HITGROUP_CHEST:
@@ -1402,8 +1448,7 @@ void CBaseMonster::TraceAttack( entvars_t *pevAttacker, float flDamage, Vector v
 			break;
 		}
 
-		SpawnBlood( ptr->vecEndPos, BloodColor(), flDamage );// a little surface blood.
-		TraceBleed( flDamage, vecDir, ptr, bitsDamageType );
+		SpawnBlood( ptr->vecEndPos, BloodColor(), flDamage * 2 ); // Wargon: Побольше крови.
 		AddMultiDamage( pevAttacker, this, flDamage, bitsDamageType );
 	}
 }
@@ -1417,6 +1462,8 @@ Go to the trouble of combining multiple pellets into a single damage call.
 This version is used by Monsters.
 ================
 */
+extern unsigned short m_usSmokePuff; // buz - smoke event
+
 void CBaseEntity::FireBullets( ULONG cShots, Vector vecSrc, Vector vecDirShooting, Vector vecSpread, float flDistance, int iBulletType, int iTracerFreq, int iDamage, entvars_t *pevAttacker )
 {
 	static int tracerCount;
@@ -1487,6 +1534,7 @@ void CBaseEntity::FireBullets( ULONG cShots, Vector vecSrc, Vector vecDirShootin
 		// do damage, paint decals
 		if( tr.flFraction != 1.0f )
 		{
+			char textype = CHAR_TEX_CONCRETE;
 			CBaseEntity *pEntity = CBaseEntity::Instance( tr.pHit );
 
 			vecDir = vecDir.Normalize();
@@ -1504,20 +1552,63 @@ void CBaseEntity::FireBullets( ULONG cShots, Vector vecSrc, Vector vecDirShootin
 			case BULLET_MONSTER_9MM:
 				pEntity->TraceAttack( pevAttacker, gSkillData.monDmg9MM, vecDir, &tr, DMG_BULLET );
 
-				TEXTURETYPE_PlaySound( &tr, vecSrc, vecEnd, iBulletType );
+				TEXTURETYPE_PlaySound( &tr, vecSrc, vecEnd, iBulletType, &textype );
 				DecalGunshot( &tr, iBulletType );
 				break;
 			case BULLET_MONSTER_MP5:
 				pEntity->TraceAttack( pevAttacker, gSkillData.monDmgMP5, vecDir, &tr, DMG_BULLET );
 
-				TEXTURETYPE_PlaySound( &tr, vecSrc, vecEnd, iBulletType );
+				TEXTURETYPE_PlaySound( &tr, vecSrc, vecEnd, iBulletType, &textype );
 				DecalGunshot( &tr, iBulletType );
 				break;
-			case BULLET_MONSTER_12MM:
-				pEntity->TraceAttack( pevAttacker, gSkillData.monDmg12MM, vecDir, &tr, DMG_BULLET );
+
+			case BULLET_MONSTER_GLOCK: // buz
+				pEntity->TraceAttack(pevAttacker, gSkillData.monDmgGlock, vecDir, &tr, DMG_BULLET);
+
+				TEXTURETYPE_PlaySound( &tr, vecSrc, vecEnd, iBulletType, &textype );
+				DecalGunshot( &tr, iBulletType );
+				break;
+
+			case BULLET_MONSTER_AK: // buz
+				pEntity->TraceAttack(pevAttacker, gSkillData.monDmgAK, vecDir, &tr, DMG_BULLET);
+
+				TEXTURETYPE_PlaySound(&tr, vecSrc, vecEnd, iBulletType, &textype);
+				DecalGunshot( &tr, iBulletType );
+				break;		
+
+			case BULLET_MONSTER_ASVAL: // buz
+				pEntity->TraceAttack( pevAttacker, gSkillData.monDmgAsval, vecDir, &tr, DMG_BULLET );
+
+				TEXTURETYPE_PlaySound(&tr, vecSrc, vecEnd, iBulletType, &textype);
+				DecalGunshot( &tr, iBulletType );
+				break;	
+
+			case BULLET_TERROR_AK: // buz
+				pEntity->TraceAttack(pevAttacker, gSkillData.monTerDmgAK, vecDir, &tr, DMG_BULLET);
+
+				TEXTURETYPE_PlaySound(&tr, vecSrc, vecEnd, iBulletType, &textype);
+				DecalGunshot( &tr, iBulletType );
+				break;	
+
+			case BULLET_TERROR_RPK: // buz
+				pEntity->TraceAttack(pevAttacker, gSkillData.monTerDmgRPK, vecDir, &tr, DMG_BULLET);
+
+				TEXTURETYPE_PlaySound(&tr, vecSrc, vecEnd, iBulletType, &textype);
+				DecalGunshot( &tr, iBulletType );
+				break;	
+
+			case BULLET_MONSTER_GROZA: // buz
+				pEntity->TraceAttack(pevAttacker, gSkillData.monDmgGroza, vecDir, &tr, DMG_BULLET);
+
+				TEXTURETYPE_PlaySound(&tr, vecSrc, vecEnd, iBulletType, &textype);
+				DecalGunshot( &tr, iBulletType );
+				break;	
+
+			case BULLET_MONSTER_12MM:		
+				pEntity->TraceAttack(pevAttacker, gSkillData.monDmg12MM, vecDir, &tr, DMG_BULLET); 
 				if( !tracer )
 				{
-					TEXTURETYPE_PlaySound( &tr, vecSrc, vecEnd, iBulletType );
+					TEXTURETYPE_PlaySound( &tr, vecSrc, vecEnd, iBulletType, &textype );
 					DecalGunshot( &tr, iBulletType );
 				}
 				break;
@@ -1526,7 +1617,7 @@ void CBaseEntity::FireBullets( ULONG cShots, Vector vecSrc, Vector vecDirShootin
 				pEntity->TraceAttack(pevAttacker, gSkillData.plrDmg357, vecDir, &tr, DMG_BULLET);
 				if ( !tracer )
 				{
-					TEXTURETYPE_PlaySound(&tr, vecSrc, vecEnd, iBulletType);
+					TEXTURETYPE_PlaySound(&tr, vecSrc, vecEnd, iBulletType, &textype);
 					DecalGunshot( &tr, iBulletType );
 				}
 				break;
@@ -1541,6 +1632,28 @@ void CBaseEntity::FireBullets( ULONG cShots, Vector vecSrc, Vector vecDirShootin
 				}
 
 				break;
+			}
+
+			// buz: invoke smoke puff on client side
+			if (VARS(tr.pHit)->solid == SOLID_BSP && !tr.fInWater)
+			{
+				switch (textype)
+				{
+				case CHAR_TEX_GRASS:
+				case CHAR_TEX_DIRT:
+				case CHAR_TEX_GRATE:
+				case CHAR_TEX_SLOSH:
+				case CHAR_TEX_GLASS:
+				case CHAR_TEX_COMPUTER:
+				case CHAR_TEX_FLESH:
+					break;
+
+				default:
+					{
+						Vector vecSend = tr.vecPlaneNormal * 2048; //buz: client side will normalize it again
+						PLAYBACK_EVENT_FULL( 0, ENT(pevAttacker), m_usSmokePuff, 0, tr.vecEndPos, vecSend, 0, 0, 0, 0, 0, 0 );
+					}
+				}
 			}
 		}
 		// make bullet trails
@@ -1605,6 +1718,34 @@ Vector CBaseEntity::FireBulletsPlayer( ULONG cShots, Vector vecSrc, Vector vecDi
 			} 
 			else switch( iBulletType )
 			{
+			case BULLET_PLAYER_APS:
+				pEntity->TraceAttack(pevAttacker, gSkillData.plrDmgAps, vecDir, &tr, DMG_BULLET); 
+				break;
+
+			case BULLET_PLAYER_BARRET:
+				pEntity->TraceAttack(pevAttacker, gSkillData.plrDmgBarret, vecDir, &tr, DMG_BULLET); 
+				break;
+
+			case BULLET_PLAYER_AKS:
+				pEntity->TraceAttack(pevAttacker, gSkillData.plrDmgAks, vecDir, &tr, DMG_BULLET); 
+				break;
+
+			case BULLET_PLAYER_AK47:
+				pEntity->TraceAttack(pevAttacker, gSkillData.plrDmgAk47, vecDir, &tr, DMG_BULLET); 
+				break;
+
+			case BULLET_PLAYER_ASVAL:
+				pEntity->TraceAttack(pevAttacker, gSkillData.plrDmgAsval, vecDir, &tr, DMG_BULLET); 
+				break;
+
+			case BULLET_PLAYER_GROZA:
+				pEntity->TraceAttack(pevAttacker, gSkillData.plrDmgGroza, vecDir, &tr, DMG_BULLET); 
+				break;
+
+			case BULLET_PLAYER_RPK:
+				pEntity->TraceAttack(pevAttacker, gSkillData.plrDmgRpk, vecDir, &tr, DMG_BULLET); 
+				break;
+
 			default:
 			case BULLET_PLAYER_9MM:
 				pEntity->TraceAttack( pevAttacker, gSkillData.plrDmg9MM, vecDir, &tr, DMG_BULLET );

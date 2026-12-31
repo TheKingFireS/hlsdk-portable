@@ -20,6 +20,8 @@
 #include "cl_util.h"
 #include "parsemsg.h"
 #include "r_efx.h"
+#include "mp3.h"
+#include "rain.h"
 
 //LRC - the fogging fog
 float g_fFogColor[3];
@@ -35,7 +37,7 @@ extern BEAM *pBeam;
 extern BEAM *pBeam2;
 extern TEMPENTITY *pFlare;	// Vit_amiN
 
-extern float g_lastFOV;			// Vit_amiN
+//extern float g_lastFOV;			// Vit_amiN
 
 /// USER-DEFINED SERVER MESSAGE HANDLERS
 
@@ -65,7 +67,7 @@ int CHud::MsgFunc_ResetHUD( const char *pszName, int iSize, void *pbuf )
 
 	// Vit_amiN: reset the FOV
 	m_iFOV = 0;	// default_fov
-	g_lastFOV = 0.0f;
+//	g_lastFOV = 0.0f;
 	m_inScope = false;
 
 	return 1;
@@ -261,3 +263,74 @@ int CHud::MsgFunc_Concuss( const char *pszName, int iSize, void *pbuf )
 		this->m_StatusIcons.DisableIcon( "dmg_concuss" );
 	return 1;
 }
+
+// buz: gasmask message
+int CHud :: MsgFunc_GasMask( const char *pszName, int iSize, void *pbuf )
+{
+	BEGIN_READ( pbuf, iSize );
+	m_iGasMask = READ_BYTE();
+//	m_flNextBreathTime = m_flTime + gEngfuncs.pfnRandomFloat( 2, 5 );
+	return 1;
+}
+
+// buz: special tank message
+int CHud :: MsgFunc_SpecTank( const char *pszName, int iSize, void *pbuf )
+{
+	BEGIN_READ( pbuf, iSize );
+	
+	m_SpecTank_on = READ_BYTE();
+	if (m_SpecTank_on == 0) // turn off
+		return 1;
+	else if (m_SpecTank_on == 2) // only ammo update
+	{
+		m_SpecTank_Ammo = READ_LONG();
+		m_Ammo.m_fFade = 200.0f;
+	}
+	else // turn on
+	{
+		m_SpecTank_point.x = READ_COORD();
+		m_SpecTank_point.y = READ_COORD();
+		m_SpecTank_point.z = READ_COORD();
+		m_SpecTank_defYaw = READ_COORD();
+		m_SpecTank_coneHor = READ_COORD();
+		m_SpecTank_coneVer = READ_COORD();
+		m_SpecTank_distFwd = READ_COORD();
+		m_SpecTank_distUp = READ_COORD();
+		m_SpecTank_Ammo = READ_LONG();
+	}
+	return 1;
+}
+
+
+int CHud :: MsgFunc_PlayMP3( const char *pszName, int iSize, void *pbuf ) //AJH -Killar MP3
+{
+	BEGIN_READ( pbuf, iSize );
+
+	// turn on or off?
+	if (READ_BYTE())
+		gMP3.PlayMP3( READ_STRING() );
+	else
+		gMP3.StopMP3( READ_COORD() );
+
+	return 1;
+}
+
+
+// rain
+extern rain_properties Rain;
+
+int CHud :: MsgFunc_RainData( const char *pszName, int iSize, void *pbuf )
+{
+	BEGIN_READ( pbuf, iSize );
+		Rain.dripsPerSecond =	READ_SHORT();
+		Rain.distFromPlayer =	READ_COORD();
+		Rain.windX =			READ_COORD();
+		Rain.windY =			READ_COORD();
+		Rain.randX =			READ_COORD();
+		Rain.randY =			READ_COORD();
+		Rain.weatherMode =		READ_SHORT();
+		Rain.globalHeight =		READ_COORD();
+		
+	return 1;
+}
+

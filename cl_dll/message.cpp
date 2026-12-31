@@ -24,6 +24,14 @@
 #include <stdio.h>
 #include "parsemsg.h"
 
+void SubtitleMessageAdd( client_textmessage_t *tempMessage ); // buz
+void ShowTip( client_textmessage_t *tempMessage ); // buz
+void VGuiAddScreenMessage( client_textmessage_t *msg ); // buz
+void VGuiAddPickupMessage( client_textmessage_t *msg ); // buz
+
+// Wargon: Скроллящийся текст.
+void VGuiAddScrollingMessage( client_textmessage_t *msg );
+
 DECLARE_MESSAGE( m_Message, HudText )
 DECLARE_MESSAGE( m_Message, GameTitle )
 
@@ -418,12 +426,16 @@ void CHudMessage::MessageAdd( const char *pName, float time )
 		{
 			// Trim off a leading # if it's there
 			if( pName[0] == '#' ) 
-				tempMessage = TextMessageGet( pName + 1 );
-			else
+				pName++;
+
 				tempMessage = TextMessageGet( pName );
 			// If we couldnt find it in the titles.txt, just create it
 			if( !tempMessage )
 			{
+				// buz: !-messages are only sentences.txt
+				if (pName[0] == '!')
+					return;
+
 				g_pCustomMessage.effect = 2;
 				g_pCustomMessage.r1 = g_pCustomMessage.g1 = g_pCustomMessage.b1 = g_pCustomMessage.a1 = 100;
 				g_pCustomMessage.r2 = 240;
@@ -442,7 +454,32 @@ void CHudMessage::MessageAdd( const char *pName, float time )
 
 				tempMessage = &g_pCustomMessage;
 			}
-
+			else if (tempMessage->effect == 3) // buz: link into subtitle system
+			{
+				SubtitleMessageAdd( tempMessage );
+				return;
+			}
+			else if (tempMessage->effect == 4) // buz: link into vgui screen messages system
+			{
+				VGuiAddScreenMessage( tempMessage );
+				return;
+			}
+			else if (tempMessage->effect == 5) // buz: link into vgui pickup messages system
+			{
+				VGuiAddPickupMessage( tempMessage );
+				return;
+			}
+			else if (tempMessage->effect == 6) // Wargon: Скроллящийся текст.
+			{
+				VGuiAddScrollingMessage( tempMessage );
+				return;
+			}
+			else if (tempMessage->effect >= 20 && tempMessage->effect < 30) // buz: link into tips system
+			{
+				ShowTip( tempMessage );
+				return;
+			}
+			
 			for( j = 0; j < maxHUDMessages; j++ )
 			{
 				if( m_pMessages[j] )

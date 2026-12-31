@@ -21,6 +21,18 @@ class CItem : public CBaseEntity
 public:
 	void Spawn( void );
 	CBaseEntity *Respawn( void );
+
+	// Wargon: Переменные для юзабельных итемов.
+	virtual int Save( CSave &save );
+	virtual int Restore( CRestore &restore );
+	static TYPEDESCRIPTION m_SaveData[];
+	void EXPORT ItemUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+	{
+		ItemTouch( pActivator );
+	};
+	virtual int ObjectCaps( void ) { return m_iCurrCaps | FCAP_ACROSS_TRANSITION; }
+	int m_iCurrCaps;
+
 	void EXPORT ItemTouch( CBaseEntity *pOther );
 	void EXPORT Materialize( void );
 	virtual BOOL MyTouch( CBasePlayer *pPlayer )

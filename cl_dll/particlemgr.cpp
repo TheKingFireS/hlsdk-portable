@@ -9,7 +9,8 @@
 #include "particlemgr.h"
 #include "particlesys.h"
 
-ParticleSystemManager*	g_pParticleSystems = NULL;
+//ParticleSystemManager*	g_pParticleSystems = NULL;
+ParticleSystemManager	g_pParticleSystems; // buz - static single object
 
 ParticleSystemManager::ParticleSystemManager( void )
 {
@@ -104,7 +105,7 @@ void ParticleSystemManager::SortSystems()
 	}
 }
 
-void ParticleSystemManager::UpdateSystems( float frametime ) //LRC - now with added time!
+void ParticleSystemManager::UpdateSystems( float frametime, int sky ) //LRC - now with added time!
 {
 //	gEngfuncs.pTriAPI->RenderMode(kRenderTransAdd);
 //	gEngfuncs.pTriAPI->RenderMode(kRenderTransAlpha);
@@ -122,6 +123,17 @@ void ParticleSystemManager::UpdateSystems( float frametime ) //LRC - now with ad
 	pSystem = m_pFirstSystem;
 	while( pSystem )
 	{
+		// buz
+		cl_entity_t *ent = pSystem->GetEntity();
+
+		if ((ent->curstate.renderfx == 70 && !sky) ||
+			(ent->curstate.renderfx != 70 && sky))
+		{
+			pLast = pSystem;
+			pSystem = pSystem->m_pNextSystem;
+			continue;
+		}
+
 		if(	pSystem->UpdateSystem(frametime, /*right, up,*/ localPlayer->curstate.messagenum) )
 		{
 			pSystem->DrawSystem();
@@ -160,4 +172,29 @@ void ParticleSystemManager::ClearSystems( void )
 	}
 
 	m_pFirstSystem = NULL;
+}
+
+// buz
+void ParticleSystemManager::DeleteSystemWithEntity( int entindex )
+{
+	ParticleSystem *pPrev = NULL;
+	for (ParticleSystem *pSys = m_pFirstSystem; pSys; pSys = pSys->m_pNextSystem)
+	{
+		if (entindex == pSys->m_iEntIndex)
+		{
+			if (pPrev)
+			{
+				pPrev->m_pNextSystem = pSys->m_pNextSystem;
+				delete pSys;
+				return;
+			}
+			else // deleting first system
+			{
+				m_pFirstSystem = pSys->m_pNextSystem;
+				delete pSys;
+				return;
+			}
+		}
+		pPrev = pSys;
+	}
 }

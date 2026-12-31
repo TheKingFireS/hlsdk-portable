@@ -12,30 +12,32 @@
 #include <string.h>
 #include <stdio.h>
 
-extern ParticleSystemManager* g_pParticleSystems;
+//extern ParticleSystemManager* g_pParticleSystems; // buz
 
 DECLARE_MESSAGE(m_Particle, Particle)
+DECLARE_MESSAGE(m_Particle, DelParticle) // buz
 
 int CHudParticle::Init(void)
 {
-	ConsolePrint("Hooking Particle message\n"); // 30/08/02 November235: Just a debug
+	//ConsolePrint("Hooking Particle message\n"); // 30/08/02 November235: Just a debug
 	HOOK_MESSAGE(Particle);
 	gHUD.AddHudElem(this);
 
-	if (g_pParticleSystems)
+	/*if (g_pParticleSystems)
 	{
 		delete g_pParticleSystems;
 		g_pParticleSystems = NULL;
 	}
 
-	g_pParticleSystems = new ParticleSystemManager();
+	g_pParticleSystems = new ParticleSystemManager();*/ // buz
 
 	return 1;
 };
 
 int CHudParticle::VidInit(void)
 {
-	g_pParticleSystems->ClearSystems();
+	//g_pParticleSystems->ClearSystems();
+	g_pParticleSystems.ClearSystems(); // buz
 	return 1;
 };
 
@@ -43,7 +45,7 @@ int CHudParticle:: MsgFunc_Particle(const char *pszName,  int iSize, void *pbuf 
 {
 	BEGIN_READ( pbuf, iSize );
 //	int type = READ_BYTE();
-	int entindex = READ_BYTE();
+	int entindex = READ_SHORT();
 //	float x = READ_COORD();
 //	float y = READ_COORD();
 //	float z = READ_COORD();
@@ -56,8 +58,18 @@ int CHudParticle:: MsgFunc_Particle(const char *pszName,  int iSize, void *pbuf 
 
 	ParticleSystem *pSystem = new ParticleSystem(entindex, sz);//"aurora/smoke.aur");
 
-	g_pParticleSystems->AddSystem(pSystem);
+	//g_pParticleSystems->AddSystem(pSystem);
+	g_pParticleSystems.AddSystem(pSystem); // buz
 
+	return 1;
+}
+
+// buz
+int CHudParticle:: MsgFunc_DelParticle(const char *pszName,  int iSize, void *pbuf )
+{
+	BEGIN_READ( pbuf, iSize );
+	int entindex = READ_BYTE();
+	g_pParticleSystems.DeleteSystemWithEntity( entindex );
 	return 1;
 }
 

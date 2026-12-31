@@ -71,9 +71,16 @@ protected:
 
 using namespace vgui;
 
+void RendererUpdateEntityList(); // buz
+
 void VGui_ViewportPaintBackground( int extents[4] )
 {
+	//CONPRINT("VGUI before\n");
+
+	//RendererUpdateEntityList(); // buz
 	gEngfuncs.VGui_ViewportPaintBackground( extents );
+
+	//CONPRINT("VGUI after\n");
 }
 
 void* VGui_GetPanel()
@@ -110,7 +117,7 @@ void VGui_Startup()
 	/*
 	TexturePanel *texturePanel = new TexturePanel();
 	texturePanel->setParent( gViewPort );
-	*/
+	// TEST */
 }
 
 void VGui_Shutdown()

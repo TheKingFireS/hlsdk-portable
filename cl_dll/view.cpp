@@ -26,6 +26,22 @@
 #include "shake.h"
 #include "hltv.h"
 #include "view.h"
+#include "gl_renderer.h" // buz
+#include "gl_dlight.h" // buz
+
+extern int g_flashlight;
+void SetupFlashlight(vec3_t origin, vec3_t angles, float time, float frametime);
+
+
+// buz
+vec3_t	render_origin;
+vec3_t	render_angles;
+
+vec3_t g_vecUp;
+vec3_t g_vecRight;
+vec3_t g_vecForward;
+
+
 
 // Spectator Mode
 extern "C" 
@@ -90,6 +106,12 @@ qboolean v_resetCamera = 1;
 
 vec3_t v_client_aimangles;
 vec3_t g_ev_punchangle;
+
+int		g_iWaterLevel; // buz
+vec3_t	g_CrosshairAngle; // buz
+
+//extern int g_DontDrawWorld; // buz
+
 
 cvar_t	*scr_ofsx;
 cvar_t	*scr_ofsy;
@@ -295,6 +317,11 @@ void V_CalcGunAngle( struct ref_params_s *pparams )
 	viewent->angles[PITCH] -= v_idlescale * sin( pparams->time * v_ipitch_cycle.value ) * ( v_ipitch_level.value * 0.5f );
 	viewent->angles[YAW] -= v_idlescale * sin( pparams->time * v_iyaw_cycle.value ) * v_iyaw_level.value;
 
+	// buz: add half of the punchangle to viewmodel
+	viewent->angles[0] -= pparams->punchangle[0]/2;
+	viewent->angles[1] += pparams->punchangle[1]/2;
+	viewent->angles[2] += pparams->punchangle[2]/2;
+
 	if( !( cl_viewbob && cl_viewbob->value ))
 	{
 		VectorCopy( viewent->angles, viewent->curstate.angles );
@@ -332,7 +359,8 @@ void V_CalcViewRoll( struct ref_params_s *pparams )
 	if( !viewentity )
 		return;
 
-	side = V_CalcRoll( viewentity->angles, pparams->simvel, pparams->movevars->rollangle, pparams->movevars->rollspeed );
+	side = V_CalcRoll ( viewentity->angles, pparams->simvel, pparams->movevars->rollangle, pparams->movevars->rollspeed );
+//	side = V_CalcRoll ( viewentity->angles, pparams->simvel, 5, 200 ); // buz test
 
 	pparams->viewangles[ROLL] += side;
 
@@ -409,6 +437,8 @@ V_CalcRefdef
 ==================
 */
 extern void RenderFog( void ); //LRC
+extern int g_DrawHeadShied; // buz
+extern int HeadShieldThink( void ); // buz
 
 void V_CalcNormalRefdef( struct ref_params_s *pparams )
 {
@@ -426,7 +456,30 @@ void V_CalcNormalRefdef( struct ref_params_s *pparams )
 
 	static struct model_s *savedviewmodel;
 
-	//LRC - if this is the second pass through, then we've just drawn the sky, and now we're setting up the normal view.
+//	CONPRINT("calcrefdef\n");
+
+	// buz
+	g_DrawHeadShied = 0;
+	if (pparams->nextView == 1)
+	{
+		pparams->onlyClientDraw = 1;
+		pparams->nextView = 0;
+		g_DrawHeadShied = 1;
+		return;
+	}
+	else if ((pparams->nextView == 0) && HeadShieldThink() && !(pparams->viewentity > pparams->maxclients))
+	{
+		pparams->nextView = 1;
+	}
+
+	// buz
+/*	if (g_DontDrawWorld)
+	{
+		pparams->onlyClientDraw = 1;
+		return;
+	}
+*/
+/*	//LRC - if this is the second pass through, then we've just drawn the sky, and now we're setting up the normal view.
 	if (pparams->nextView == 1)
 	{
 		view = gEngfuncs.GetViewModel();
@@ -439,7 +492,10 @@ void V_CalcNormalRefdef( struct ref_params_s *pparams )
 		pparams->vieworg[2] = v_origin.z;
 		pparams->nextView = 0;
 		return;
-	}
+	}*/
+
+//	gEngfuncs.Con_Printf("cross angle: %f, %f, %f\n", pparams->crosshairangle[0], pparams->crosshairangle[1], pparams->crosshairangle[2]);
+	VectorCopy(pparams->crosshairangle, g_CrosshairAngle); // save it for crosshair rendering
 
 	//V_DriftPitch ( pparams );
 
@@ -567,6 +623,17 @@ void V_CalcNormalRefdef( struct ref_params_s *pparams )
 	}
 
 	AngleVectors( angles, pparams->forward, pparams->right, pparams->up );
+
+	SetupFlashlight(pparams->vieworg, pparams->viewangles, pparams->time, pparams->frametime); // buz
+
+	// buz: spec tank view
+	if (gHUD.m_SpecTank_on)
+	{
+		VectorCopy(gHUD.m_SpecTank_point, pparams->vieworg);
+		VectorMA(pparams->vieworg, -gHUD.m_SpecTank_distFwd, pparams->forward, pparams->vieworg);
+		VectorMA(pparams->vieworg, gHUD.m_SpecTank_distUp, pparams->up, pparams->vieworg);
+	}
+
 
 	// don't allow cheats in multiplayer
 	if( pparams->maxclients <= 1 )
@@ -813,13 +880,16 @@ void V_CalcNormalRefdef( struct ref_params_s *pparams )
 	RenderFog();
 
 	// LRC - override the view position if we're drawing a sky, rather than the player's view
-	if (gHUD.m_iSkyMode == SKY_ON && pparams->nextView == 0)
+/*	if (gHUD.m_iSkyMode == SKY_ON && pparams->nextView == 0)
 	{
 		pparams->vieworg[0] = gHUD.m_vecSkyPos.x;
 		pparams->vieworg[1] = gHUD.m_vecSkyPos.y;
 		pparams->vieworg[2] = gHUD.m_vecSkyPos.z;
 		pparams->nextView = 1;
-	}
+	}*/
+
+	// buz
+	g_iWaterLevel = pparams->waterlevel;
 }
 
 void V_SmoothInterpolateAngles( float * startAngle, float * endAngle, float * finalAngle, float degreesPerSec )
@@ -1573,12 +1643,15 @@ void V_CalcSpectatorRefdef( struct ref_params_s * pparams )
 	VectorCopy( v_origin, pparams->vieworg );
 }
 
+
+cvar_t *cl_forcepause;
+
 void DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )
 {
 	// intermission / finale rendering
-	if( pparams->intermission )
-	{
-		V_CalcIntermissionRefdef( pparams );	
+/*	if ( pparams->intermission )
+	{	
+		V_CalcIntermissionRefdef ( pparams );	
 	}
 	else if( pparams->spectator || g_iUser1 )	// g_iUser true if in spectator mode
 	{
@@ -1586,8 +1659,29 @@ void DLLEXPORT V_CalcRefdef( struct ref_params_s *pparams )
 	}
 	else if( !pparams->paused )
 	{
-		V_CalcNormalRefdef( pparams );
-	}
+		V_CalcNormalRefdef ( pparams );
+	}*/
+
+/*	if (pparams->intermission)
+		CONPRINT("=|=|=|=| intermission!\n");
+
+	if (pparams->paused)
+		CONPRINT("=|=|=|=| paused!\n");
+	
+	if (pparams->spectator)
+		CONPRINT("=|=|=|=| paused!\n");*/
+
+	V_CalcNormalRefdef ( pparams );
+
+	// buz
+	render_origin = pparams->vieworg;
+	render_angles = pparams->viewangles;
+	AngleVectors(render_angles, g_vecForward, g_vecRight, g_vecUp); // for XaeroX's sprite rendering..
+
+	RendererCalcRefDef( pparams ); // buz
+
+//	if (cl_forcepause->value && !pparams->paused) ClientCmd("pause");
+
 /*
 // Example of how to overlay the whole screen with red at 50 % alpha
 #define SF_TEST	1
@@ -1633,7 +1727,7 @@ Client side punch effect
 */
 void V_PunchAxis( int axis, float punch )
 {
-	g_ev_punchangle[axis] = punch;
+//	ev_punchangle[ axis ] = punch; // buz - disable
 }
 
 /*
@@ -1655,6 +1749,7 @@ void V_Init( void )
 	cl_bobup = gEngfuncs.pfnRegisterVariable( "cl_bobup","0.5", 0 );
 	cl_waterdist = gEngfuncs.pfnRegisterVariable( "cl_waterdist","4", 0 );
 	cl_chasedist = gEngfuncs.pfnRegisterVariable( "cl_chasedist","112", 0 );
+	cl_forcepause = gEngfuncs.pfnRegisterVariable( "cl_forcepause","0", 0 ); // buz test
 }
 
 //#define TRACE_TEST	1
@@ -1737,3 +1832,48 @@ void V_Move( int mx, int my )
 	}
 }
 #endif
+
+
+
+
+//===============================
+// buz: flashlight managenemt
+//===============================
+void SetupFlashlight(vec3_t origin, vec3_t angles, float time, float frametime)
+{
+	if (!g_flashlight)
+		return;
+
+	static float add = 0;
+	float addideal = 0;
+	pmtrace_t tr;
+	vec3_t fwd, right, up;
+	AngleVectors(angles, fwd, right, up);
+	fwd = origin + (fwd*150);
+	gEngfuncs.pEventAPI->EV_SetTraceHull( 2 );
+	gEngfuncs.pEventAPI->EV_PlayerTrace( origin, fwd, PM_NORMAL, -1, &tr );
+	if (tr.fraction < 1.0)
+		addideal = (1 - tr.fraction)*30;
+	float speed = (add - addideal)*10;
+	if (speed < 0) speed *= -1;
+	if (add < addideal)
+	{
+		add += frametime*speed;
+		if (add > addideal) add = addideal;
+	}
+	else if (add > addideal)
+	{
+		add -= frametime*speed;
+		if (add < addideal) add = addideal;
+	}
+
+	DynamicLight *flashlight = MY_AllocDlight(-666);
+	flashlight->origin = origin + Vector(0,0,-13) + (right*5);
+	flashlight->radius = 700;
+	flashlight->die = time + 0.01;
+	flashlight->angles = angles;
+	strcpy(flashlight->spot_texture, "gfx/flashlight.tga");
+	flashlight->cone_hor = 50+add;
+	flashlight->cone_ver = 50+add;
+	flashlight->color = Vector(1.4, 1.4, 1.4); // make model dymanic lighting happy
+}

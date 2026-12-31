@@ -28,9 +28,23 @@
 #include "parsemsg.h"
 #include "vgui_int.h"
 #include "vgui_TeamFortressViewport.h"
+#include "vgui_ScorePanel.h"
+#include "mp3.h"
+#include "rain.h" // buz
+#include "grass.h" // buz
+#include "vgui_subtitles.h" // buz
+#include "vgui_radio.h" // buz
+#include "vgui_hud.h" // buz
+#include "vgui_tabpanel2.h" // buz
 
 #include "demo.h"
 #include "demo_api.h"
+#include "triapiobjects.h"
+
+#include "glmanager.h" // buz
+#include "gl_renderer.h" // buz
+#include "exception.h" // buz
+#include "log.h"
 
 hud_player_info_t	 g_PlayerInfoList[MAX_PLAYERS+1];	   // player info from the engine
 extra_player_info_t  g_PlayerExtraInfo[MAX_PLAYERS+1];   // additional player info sent directly to the client dll
@@ -41,8 +55,6 @@ int g_iTeamNumber;
 int g_iUser1 = 0;
 int g_iUser2 = 0;
 int g_iUser3 = 0;
-
-#include "vgui_ScorePanel.h"
 
 class CHLVoiceStatusHelper : public IVoiceStatusHelper
 {
@@ -143,7 +155,7 @@ int __MsgFunc_SetSky(const char *pszName, int iSize, void *pbuf)
 int __MsgFunc_ResetHUD( const char *pszName, int iSize, void *pbuf )
 {
 #ifdef ENGINE_DEBUG
-	CONPRINT("## ResetHUD\n");
+	//CONPRINT("## ResetHUD\n");
 #endif
 	return gHUD.MsgFunc_ResetHUD( pszName, iSize, pbuf );
 }
@@ -151,7 +163,7 @@ int __MsgFunc_ResetHUD( const char *pszName, int iSize, void *pbuf )
 int __MsgFunc_InitHUD( const char *pszName, int iSize, void *pbuf )
 {
 #ifdef ENGINE_DEBUG
-	CONPRINT("## InitHUD\n");
+	//CONPRINT("## InitHUD\n");
 #endif
 	gHUD.MsgFunc_InitHUD( pszName, iSize, pbuf );
 	return 1;
@@ -176,6 +188,18 @@ int __MsgFunc_Concuss( const char *pszName, int iSize, void *pbuf )
 int __MsgFunc_GameMode( const char *pszName, int iSize, void *pbuf )
 {
 	return gHUD.MsgFunc_GameMode( pszName, iSize, pbuf );
+}
+
+// buz
+int __MsgFunc_GasMask(const char *pszName, int iSize, void *pbuf )
+{
+	return gHUD.MsgFunc_GasMask( pszName, iSize, pbuf );
+}
+
+// buz
+int __MsgFunc_SpecTank(const char *pszName, int iSize, void *pbuf )
+{
+	return gHUD.MsgFunc_SpecTank( pszName, iSize, pbuf );
 }
 
 // TFFree Command Menu
@@ -331,13 +355,62 @@ int __MsgFunc_AllowSpec( const char *pszName, int iSize, void *pbuf )
 		return gViewPort->MsgFunc_AllowSpec( pszName, iSize, pbuf );
 	return 0;
 }
- 
+
+int __MsgFunc_PlayMP3(const char *pszName, int iSize, void *pbuf )
+{
+	return gHUD.MsgFunc_PlayMP3( pszName, iSize, pbuf );
+}
+
+void __CmdFunc_StopMP3( void )
+{
+	gMP3.StopMP3( 0 );
+}
+
+// buz
+int __MsgFunc_TextWindow(const char *pszName, int iSize, void *pbuf)
+{
+	if (gViewPort)
+		return gViewPort->MsgFunc_ShowTextWindow( pszName, iSize, pbuf );
+	return 0;
+}
+
+// buz
+int __MsgFunc_RainData(const char *pszName, int iSize, void *pbuf)
+{
+	return gHUD.MsgFunc_RainData( pszName, iSize, pbuf );
+}
+
+void InitHeadShield( void ); // buz
+void InitGlows();
+void GammaGraphInit();
+void InitPostEffects();
+
+void CanUseInit( void ); // Wargon: Иконка юза.
+
 // This is called every time the DLL is loaded
 void CHud::Init( void )
 {
+	Log("Initializing variables\n");
+	gl.Init();
+
+	InitGlows();
+	RendererInit();
+	GammaGraphInit();
+	InitPostEffects();
+
 #ifdef ENGINE_DEBUG
-	CONPRINT("## CHud::Init\n");
+	//CONPRINT("## CHud::Init\n");
 #endif
+	InitRain();	// rain
+	InitHeadShield(); // buz
+	GrassInit(); // buz
+	RadioIconInit(); // buz
+	Hud2Init(); // buz
+	SubtitleInit(); // buz
+	TabPanelInit(); // buz
+
+	CanUseInit(); // Wargon: Иконка юза.
+
 	HOOK_MESSAGE( Logo );
 	HOOK_MESSAGE( ResetHUD );
 	HOOK_MESSAGE( GameMode );
@@ -350,6 +423,10 @@ void CHud::Init( void )
 	HOOK_MESSAGE( KeyedDLight ); //LRC
 	HOOK_MESSAGE( AddShine ); //LRC
 	HOOK_MESSAGE( SetSky ); //LRC
+	HOOK_MESSAGE( GasMask ); //buz
+	HOOK_MESSAGE( SpecTank ); //buz
+	HOOK_MESSAGE( TextWindow ); // buz
+	HOOK_MESSAGE( RainData );// buz
 
 	// TFFree CommandMenu
 	HOOK_COMMAND( "+commandmenu", OpenCommandMenu );
@@ -384,18 +461,27 @@ void CHud::Init( void )
 	// VGUI Menus
 	HOOK_MESSAGE( VGUIMenu );
 
+	m_pZoomSpeed = gEngfuncs.pfnRegisterVariable( "cl_zoomspeed","100", 0 );
 	CVAR_CREATE( "hud_classautokill", "1", FCVAR_ARCHIVE | FCVAR_USERINFO );		// controls whether or not to suicide immediately on TF class switch
 	CVAR_CREATE( "hud_takesshots", "0", FCVAR_ARCHIVE );		// controls whether or not to automatically take screenshots at the end of a round
 	hud_textmode = CVAR_CREATE ( "hud_textmode", "0", FCVAR_ARCHIVE );
 
+
+	if(gMP3.Initialize())
+	{
+		HOOK_MESSAGE( PlayMP3 );
+		HOOK_COMMAND( "stopmp3", StopMP3 );
+	}
+
 	m_iLogo = 0;
-	m_iFOV = 0;
+	m_iFOV = 90; // buz - make 90, not 0
 	m_inScope = false;
 	m_iHUDColor = 0x00FFA000; //255,160,0 -- LRC
 
 	CVAR_CREATE( "zoom_sensitivity_ratio", "1.2", FCVAR_ARCHIVE );
 	CVAR_CREATE( "cl_autowepswitch", "1", FCVAR_ARCHIVE | FCVAR_USERINFO );
-	default_fov = CVAR_CREATE( "default_fov", "90", FCVAR_ARCHIVE );
+	//default_fov = CVAR_CREATE( "default_fov", "90", FCVAR_ARCHIVE );// buz: turn off
+	RainInfo = gEngfuncs.pfnRegisterVariable( "cl_raininfo", "0", 0 );	// rain
 	m_pCvarStealMouse = CVAR_CREATE( "hud_capturemouse", "1", FCVAR_ARCHIVE );
 	m_pCvarDraw = CVAR_CREATE( "hud_draw", "1", FCVAR_ARCHIVE );
 #if HD_HUD_DEFAULT
@@ -454,6 +540,7 @@ void CHud::Init( void )
 	MsgFunc_ResetHUD( 0, 0, NULL );
 	ClientCmd( "richpresence_gamemode\n" );
 	ClientCmd( "richpresence_update\n" );
+	Log("END Initializing variables\n");
 }
 
 // CHud destructor
@@ -461,11 +548,22 @@ void CHud::Init( void )
 CHud::~CHud()
 {
 #ifdef ENGINE_DEBUG
-	CONPRINT("## CHud::destructor\n");
+	//CONPRINT("## CHud::destructor\n");
 #endif
+
+//	ResetRain();	// rain
+
 	delete[] m_rghSprites;
 	delete[] m_rgrcRects;
 	delete[] m_rgszSpriteNames;
+#ifdef _WIN32
+	gMP3.Shutdown(); // buz: ??? this may be not safe, gMP3 can be destructed before gHUD
+#else
+#warning "TODO"
+#endif
+
+	RendererCleanup();
+//	g_objmanager.Reset();
 
 	if( m_pHudList )
 	{
@@ -478,6 +576,11 @@ CHud::~CHud()
 		}
 		m_pHudList = NULL;
 	}
+
+//	UnInstallExceptionHandler(); // buz
+#ifdef _WIN32
+	UnloadCrashRpt(); // buz
+#endif
 }
 
 // GetSpriteIndex()
@@ -496,10 +599,34 @@ int CHud::GetSpriteIndex( const char *SpriteName )
 	return -1; // invalid sprite
 }
 
+void ResetHeadShield(); // buz
+void ResetGlows();
+
 void CHud::VidInit( void )
 {
+	Log("\nInitializing video\n");
+
+	gl.VidInit(); // buz
+
+	ResetRain();	// rain
+
+	m_flDeadTime = 0; // buz
+	m_iGasMask = 0; // buz
+	m_SpecTank_on = 0; // buz
+
+	ResetHeadShield(); // buz
+	m_flFOV = -1; // buz
+
+	GrassVidInit();
+
+	ResetGlows();
+
+	g_objmanager.Reset();
+
+	RendererVidInit();
+
 #ifdef ENGINE_DEBUG
-	CONPRINT("## CHud::VidInit\n");
+	//CONPRINT("## CHud::VidInit\n");
 #endif
 	int j;
 	m_scrinfo.iSize = sizeof(m_scrinfo);
@@ -649,6 +776,7 @@ void CHud::VidInit( void )
 	GetClientVoiceMgr()->VidInit();
 	m_MOTD.VidInit();
 	m_Scoreboard.VidInit();
+	Log("End Initializing video\n");
 }
 
 int CHud::MsgFunc_Logo( const char *pszName,  int iSize, void *pbuf )
@@ -671,7 +799,7 @@ int CHud::MsgFunc_HUDColor(const char *pszName,  int iSize, void *pbuf)
 	return 1;
 }
 
-float g_lastFOV = 0.0;
+//float g_lastFOV = 0.0; buz
 
 /*
 ============
@@ -740,6 +868,7 @@ HUD_GetFOV
 Returns last FOV
 =====================
 */
+#if 0 // buz
 float HUD_GetFOV( void )
 {
 	if( gEngfuncs.pDemoAPI->IsRecording() )
@@ -761,21 +890,23 @@ float HUD_GetFOV( void )
 	}
 	return g_lastFOV;
 }
+#endif
 
 int CHud::MsgFunc_SetFOV( const char *pszName,  int iSize, void *pbuf )
 {
 	BEGIN_READ( pbuf, iSize );
 
 	int newfov = READ_BYTE();
-	int def_fov = default_fov->value;
+	//int def_fov = default_fov->value; // buz: turn off
 
+#if 0 // buz: ignore server's fov commands
 	g_lastFOV = newfov;
 
 	m_inScope = newfov != 0;
 
 	if( newfov == 0 )
 	{
-		m_iFOV = def_fov;
+		m_iFOV = 90;//def_fov; // buz: turn off
 	}
 	else
 	{
@@ -785,7 +916,7 @@ int CHud::MsgFunc_SetFOV( const char *pszName,  int iSize, void *pbuf )
 	// the clients fov is actually set in the client data update section of the hud
 
 	// Set a new sensitivity
-	if( m_iFOV == def_fov )
+	if( m_iFOV == 90)//def_fov ) // buz: turn off
 	{  
 		// reset to saved sensitivity
 		m_flMouseSensitivity = 0;
@@ -793,8 +924,9 @@ int CHud::MsgFunc_SetFOV( const char *pszName,  int iSize, void *pbuf )
 	else
 	{  
 		// set a new sensitivity that is proportional to the change from the FOV default
-		m_flMouseSensitivity = sensitivity->value * ((float)newfov / (float)def_fov) * CVAR_GET_FLOAT("zoom_sensitivity_ratio");
+		m_flMouseSensitivity = sensitivity->value * ((float)newfov / /*(float)def_fov*/90) * CVAR_GET_FLOAT("zoom_sensitivity_ratio");
 	}
+#endif
 
 	return 1;
 }

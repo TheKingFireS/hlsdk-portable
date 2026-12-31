@@ -25,7 +25,7 @@ void EV_FireGlock2( struct event_args_s *args  );
 void EV_FireShotGunSingle( struct event_args_s *args  );
 void EV_FireShotGunDouble( struct event_args_s *args  );
 void EV_FireMP5( struct event_args_s *args  );
-void EV_FireMP52( struct event_args_s *args  );
+//void EV_FireMP52( struct event_args_s *args  );
 void EV_FirePython( struct event_args_s *args  );
 void EV_FireGauss( struct event_args_s *args  );
 void EV_SpinGauss( struct event_args_s *args  );
@@ -41,6 +41,15 @@ void EV_SnarkFire( struct event_args_s *args );
 
 void EV_TrainPitchAdjust( struct event_args_s *args );
 void EV_VehiclePitchAdjust( event_args_t *args );
+
+// buz: Paranoia events goes here
+void EV_FireAKS( struct event_args_s *args );
+void EV_FireAPS( struct event_args_s *args );
+void EV_FireVAL( struct event_args_s *args );
+void EV_FireRPK( struct event_args_s *args );
+void EV_FireAK74( struct event_args_s *args );
+void EV_FireGroza( struct event_args_s *args );
+void EV_SmokePuff( struct event_args_s *args );
 }
 
 /*
@@ -63,7 +72,7 @@ void Game_HookEvents( void )
 	gEngfuncs.pfnHookEvent( "events/shotgun1.sc", EV_FireShotGunSingle );
 	gEngfuncs.pfnHookEvent( "events/shotgun2.sc", EV_FireShotGunDouble );
 	gEngfuncs.pfnHookEvent( "events/mp5.sc", EV_FireMP5 );
-	gEngfuncs.pfnHookEvent( "events/mp52.sc", EV_FireMP52 );
+	//gEngfuncs.pfnHookEvent( "events/mp52.sc", EV_FireMP52 );
 	gEngfuncs.pfnHookEvent( "events/python.sc", EV_FirePython );
 	gEngfuncs.pfnHookEvent( "events/gauss.sc", EV_FireGauss );
 	gEngfuncs.pfnHookEvent( "events/gaussspin.sc", EV_SpinGauss );
@@ -77,5 +86,13 @@ void Game_HookEvents( void )
 	gEngfuncs.pfnHookEvent( "events/firehornet.sc", EV_HornetGunFire );
 	gEngfuncs.pfnHookEvent( "events/tripfire.sc", EV_TripmineFire );
 	gEngfuncs.pfnHookEvent( "events/snarkfire.sc", EV_SnarkFire );
+	// buz: paranoia events goes here
+	gEngfuncs.pfnHookEvent( "events/aks.sc", EV_FireAKS );
+	gEngfuncs.pfnHookEvent( "events/aps.sc", EV_FireAPS );
+	gEngfuncs.pfnHookEvent( "events/val.sc", EV_FireVAL );
+	gEngfuncs.pfnHookEvent( "events/rpk.sc", EV_FireRPK );
+	gEngfuncs.pfnHookEvent( "events/ak74.sc", EV_FireAK74 );
+	gEngfuncs.pfnHookEvent( "events/groza.sc", EV_FireGroza );
+	gEngfuncs.pfnHookEvent( "events/smokepuff.sc", EV_SmokePuff );
 	gEngfuncs.pfnHookEvent( "events/vehicle.sc", EV_VehiclePitchAdjust );
 }

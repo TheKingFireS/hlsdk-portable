@@ -224,6 +224,11 @@ if(BUILD_SERVER)
 	add_subdirectory(dlls)
 endif()
 
+if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+	message(STATUS "Building opengl32 wrapper enabled")
+	add_subdirectory(opengl32)
+endif()
+
 if(NOT BUILD_SERVER AND NOT BUILD_CLIENT)
 	message(FATAL_ERROR "Nothing to build")
 endif()

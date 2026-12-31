@@ -656,8 +656,7 @@ void ScriptEntityCancel( edict_t *pentCine )
 // find all the cinematic entities with my targetname and stop them from playing
 void CCineMonster::CancelScript( void )
 {
-	// CHECK NOW, COMMENT LATER
-	ALERT( at_aiconsole, "Cancelling script: %s\n", STRING( m_iszPlay ) );
+	//ALERT( at_aiconsole, "Cancelling script: %s\n", STRING( m_iszPlay ) );
 	//ALERT(at_console, "in cancelling script, x is %f, y: %f, z: %f\n", m_hTargetEnt->pev->origin.x, m_hTargetEnt->pev->origin.y, m_hTargetEnt->pev->origin.z);
 
 	if( !pev->targetname )

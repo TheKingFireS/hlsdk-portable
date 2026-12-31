@@ -1,19 +1,4 @@
 /***
-*
-*	Copyright (c) 1996-2002, Valve LLC. All rights reserved.
-*	
-*	This product contains software technology licensed from Id 
-*	Software, Inc. ("Id Technology").  Id Technology (c) 1996 Id Software, Inc. 
-*	All Rights Reserved.
-*
-*   Use, distribution, and modification of this source code and/or resulting
-*   object code is restricted to non-commercial enhancements to products from
-*   Valve LLC.  All other use, distribution, or modification is prohibited
-*   without written permission from Valve LLC.
-*
-****/
-
-/***
 
 	Written by BUzer for half-life: Paranoia modification
 	based on valve's mp5 code
@@ -31,7 +16,7 @@
 #include "gamerules.h"
 
 #include "paranoia_wpn.h"
-
+/*
 enum mp5_e
 {
 	MP5_LONGIDLE = 0,
@@ -41,11 +26,65 @@ enum mp5_e
 	MP5_DEPLOY,
 	MP5_FIRE1,
 	MP5_FIRE2,
-	MP5_FIRE3
+	MP5_FIRE3,
+};*/
+enum mp5_e
+{
+	MP5_IDLE1,
+	MP5_IDLE2,
+	MP5_DRAW1,
+	MP5_DRAW2,
+	MP5_FIRE,
+	MP5_GRENADE,
+	MP5_LASTGRENADE,
+	MP5_LOADGRENADE,	// when player picks up his first grenades
+	MP5_RELOAD,
 };
 
-LINK_ENTITY_TO_CLASS( weapon_mp5, CMP5 )
-LINK_ENTITY_TO_CLASS( weapon_9mmAR, CMP5 )
+// buz: class declaration moved here
+class CMP5 : public CBaseToggleWeapon
+{
+public:
+	void Spawn( void );
+	void Precache( void );
+	int iItemSlot( void ) { return 3; }
+	int GetItemInfo(ItemInfo *p);
+	int AddToPlayer( CBasePlayer *pPlayer );
+
+	// Wargon: Фикс невозможности использовать MP5, если у него остались только подствольные гранаты.
+	BOOL IsUseable( void );
+
+	void PrimaryAttack( void );
+	void SecondaryAttack( void );
+	int SecondaryAmmoIndex( void );
+	BOOL Deploy( void );
+	void Reload( void );
+	void WeaponIdle();
+	void Idle1( void );
+
+	int		Save( CSave &save );
+	int		Restore( CRestore &restore );
+	static	TYPEDESCRIPTION m_SaveData[];
+
+//	float m_flNextAnimTime;
+	int m_iShell;
+	float m_flLoadGrenadeTime;
+	int m_iGrenadeLoaded;
+
+private:
+	unsigned short m_usMP5;
+//	unsigned short m_usMP52;
+};
+
+LINK_ENTITY_TO_CLASS( weapon_mp5, CMP5 );
+LINK_ENTITY_TO_CLASS( weapon_9mmAR, CMP5 );
+
+TYPEDESCRIPTION	CMP5::m_SaveData[] = 
+{
+	DEFINE_FIELD( CMP5, m_flLoadGrenadeTime, FIELD_TIME ),
+	DEFINE_FIELD( CMP5, m_iGrenadeLoaded, FIELD_INTEGER ),
+};
+IMPLEMENT_SAVERESTORE( CMP5, CBaseToggleWeapon );
 
 //=========================================================
 //=========================================================
@@ -62,13 +101,7 @@ void CMP5::Spawn()
 	m_iId = WEAPON_MP5;
 
 	m_iDefaultAmmo = MP5_DEFAULT_GIVE;
-
-#if CLIENT_DLL
-	if( bIsMultiplayer() )
-#else
-	if( g_pGameRules->IsMultiplayer() )
-#endif
-		m_iDefaultAmmo = MP5_DEFAULT_GIVE_MP;
+	m_iGrenadeLoaded = 1;
 
 	FallInit();// get ready to fall down.
 }
@@ -121,6 +154,16 @@ int CMP5::GetItemInfo( ItemInfo *p )
 	return 1;
 }
 
+// Wargon: Фикс невозможности использовать MP5, если у него остались только подствольные гранаты.
+BOOL CMP5::IsUseable( void )
+{
+	if (m_iClip <= 0 && (m_pPlayer->m_rgAmmo[ PrimaryAmmoIndex() ] <= 0 && iMaxAmmo1() != -1) && (m_pPlayer->m_rgAmmo[ SecondaryAmmoIndex() ] <= 0 && iMaxAmmo2() != -1))
+	{
+		return FALSE;
+	}
+	return TRUE;
+}
+
 int CMP5::AddToPlayer( CBasePlayer *pPlayer )
 {
 	if( CBasePlayerWeapon::AddToPlayer( pPlayer ) )
@@ -133,74 +176,49 @@ int CMP5::AddToPlayer( CBasePlayer *pPlayer )
 	return FALSE;
 }
 
+float GetSequenceTime( void *pmodel, int seqnum ); // buz
+
 BOOL CMP5::Deploy()
 {
-	return DefaultDeploy( "models/v_9mmAR.mdl", "models/p_9mmAR.mdl", MP5_DEPLOY, "mp5" );
+	InitToggling();
+
+	int iAnim = RANDOM_LONG(0, 1) ? MP5_DRAW1 : MP5_DRAW2;
+	m_flLoadGrenadeTime = UTIL_WeaponTimeBase() + GetSequenceTime(GET_MODEL_PTR(ENT(pev)), iAnim ) + 0.1;
+	return DefaultDeploy( "models/v_9mmAR.mdl", "models/p_9mmAR.mdl", iAnim, "mp5" );
 }
 
 void CMP5::PrimaryAttack()
 {
 	// don't fire underwater
-	if (m_pPlayer->pev->waterlevel == 3 && m_pPlayer->pev->watertype > CONTENT_FLYFIELD)
+	if ((m_iClip <= 0) || (m_pPlayer->pev->waterlevel == 3 && m_pPlayer->pev->watertype > CONTENT_FLYFIELD))
 	{
 		PlayEmptySound();
-		m_flNextPrimaryAttack = UTIL_WeaponTimeBase() + 0.15f;
-		return;
-	}
-
-	if( m_iClip <= 0 )
-	{
-		PlayEmptySound();
-		m_flNextPrimaryAttack = UTIL_WeaponTimeBase() + 0.15f;
+		m_flNextPrimaryAttack = 0.15f;
 		return;
 	}
 
 	m_pPlayer->m_iWeaponVolume = NORMAL_GUN_VOLUME;
 	m_pPlayer->m_iWeaponFlash = NORMAL_GUN_FLASH;
+	m_pPlayer->pev->effects = (int)(m_pPlayer->pev->effects) | EF_MUZZLEFLASH;
+	m_pPlayer->SetAnimation( PLAYER_ATTACK1 );
 
 	m_iClip--;
 
-	m_pPlayer->pev->effects = (int)( m_pPlayer->pev->effects ) | EF_MUZZLEFLASH;
-
-	// player "shoot" animation
-	m_pPlayer->SetAnimation( PLAYER_ATTACK1 );
-
 	Vector vecSrc = m_pPlayer->GetGunPosition();
 	Vector vecAiming = m_pPlayer->GetAutoaimVector( AUTOAIM_5DEGREES );
-	Vector vecDir;
-#if CLIENT_DLL
-	if( bIsMultiplayer() )
-#else
-	if( g_pGameRules->IsMultiplayer() )
-#endif
-	{
-		// optimized multiplayer. Widened to make it easier to hit a moving player
-		vecDir = m_pPlayer->FireBulletsPlayer( 1, vecSrc, vecAiming, VECTOR_CONE_6DEGREES, 8192, BULLET_PLAYER_MP5, 2, 0, m_pPlayer->pev, m_pPlayer->random_seed );
-	}
-	else
-	{
-		// single player spread
-		vecDir = m_pPlayer->FireBulletsPlayer( 1, vecSrc, vecAiming, VECTOR_CONE_3DEGREES, 8192, BULLET_PLAYER_MP5, 2, 0, m_pPlayer->pev, m_pPlayer->random_seed );
-	}
 
-	int flags;
-#if CLIENT_WEAPONS
-	flags = FEV_NOTHOST;
-#else
-	flags = 0;
-#endif
-	PLAYBACK_EVENT_FULL( flags, m_pPlayer->edict(), m_usMP5, 0.0f, g_vecZero, g_vecZero, vecDir.x, vecDir.y, 0, 0, 0, 0 );
+	float spread = ExpandSpread( m_pMySpread->pri_expand );
+	EqualizeSpread( &spread, m_pMySpread->pri_equalize );
+	Vector vecSpread = AdvanceSpread( m_pMySpread->pri_minspread, m_pMySpread->pri_addspread, spread);
+	Vector vecDir = m_pPlayer->FireBulletsPlayer( 1, vecSrc, vecAiming, vecSpread, 8192, BULLET_PLAYER_MP5, 2, 0, m_pPlayer->pev, m_pPlayer->random_seed );
 
-	if( !m_iClip && m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] <= 0 )
-		// HEV suit - indicate out of ammo condition
-		m_pPlayer->SetSuitUpdate( "!HEV_AMO0", FALSE, 0 );
+	PLAYBACK_EVENT_FULL( 0, m_pPlayer->edict(), m_usMP5, 0.0, (float *)&g_vecZero, (float *)&g_vecZero, vecDir.x, vecDir.y, MP5_FIRE, (int)(spread * 255), 0, FALSE );
 
-	m_flNextPrimaryAttack = GetNextAttackDelay( 0.1f );
+	DefPrimPunch();
 
-	if( m_flNextPrimaryAttack < UTIL_WeaponTimeBase() )
-		m_flNextPrimaryAttack = UTIL_WeaponTimeBase() + 0.1f;
-
+	m_flNextPrimaryAttack = UTIL_WeaponTimeBase() + 0.1;
 	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + UTIL_SharedRandomFloat( m_pPlayer->random_seed, 10, 15 );
+	m_flLoadGrenadeTime = UTIL_WeaponTimeBase() + GetSequenceTime(GET_MODEL_PTR(ENT(pev)), MP5_FIRE ) + 0.1;
 }
 
 void CMP5::SecondaryAttack( void )
@@ -213,7 +231,7 @@ void CMP5::SecondaryAttack( void )
 		return;
 	}
 
-	if( m_pPlayer->m_rgAmmo[m_iSecondaryAmmoType] == 0 )
+	if( m_pPlayer->m_rgAmmo[m_iSecondaryAmmoType] == 0 || !m_iGrenadeLoaded )
 	{
 		PlayEmptySound();
 		return;
@@ -237,54 +255,50 @@ void CMP5::SecondaryAttack( void )
 					m_pPlayer->pev->origin + m_pPlayer->pev->view_ofs + gpGlobals->v_forward * 16.0f,
 					gpGlobals->v_forward * 800.0f );
 
-	int flags;
-#if CLIENT_WEAPONS
-	flags = FEV_NOTHOST;
-#else
-	flags = 0;
-#endif
-	PLAYBACK_EVENT( flags, m_pPlayer->edict(), m_usMP52 );
+	// buz: play special animation when last grenade fired
+	int iAnim = MP5_GRENADE;
+	if (!m_pPlayer->m_rgAmmo[m_iSecondaryAmmoType])
+	{
+		iAnim = MP5_LASTGRENADE;
+		m_iGrenadeLoaded = 0;
+		m_flLoadGrenadeTime = UTIL_WeaponTimeBase() + GetSequenceTime(GET_MODEL_PTR(ENT(pev)), iAnim ) + 0.1;
+	}
 
-	m_flNextPrimaryAttack = GetNextAttackDelay( 1.0f );
-	m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 1.0f;
-	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 5.0f;// idle pretty soon after shooting.
+//	PLAYBACK_EVENT( 0, m_pPlayer->edict(), m_usMP52 );
+	PLAYBACK_EVENT_FULL( 0, m_pPlayer->edict(), m_usMP5, 0.0, (float *)&g_vecZero, (float *)&g_vecZero, 0, 0, iAnim, 128, 0, TRUE );
 
-	if( !m_pPlayer->m_rgAmmo[m_iSecondaryAmmoType] )
-		// HEV suit - indicate out of ammo condition
-		m_pPlayer->SetSuitUpdate( "!HEV_AMO0", FALSE, 0 );
+	DefSecPunch();
+	
+//	m_flNextPrimaryAttack = UTIL_WeaponTimeBase() + 1;
+//	m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 1;
+//	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 5;// idle pretty soon after shooting.
+	WeaponDelay(iAnim);
 }
 
 void CMP5::Reload( void )
 {
-	if( m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType] <= 0 || m_iClip == MP5_MAX_CLIP )
+	if( m_pPlayer->ammo_9mm <= 0 )
 		return;
 
-	DefaultReload( MP5_MAX_CLIP, MP5_RELOAD, 1.5f );
+	if (DefaultReload( MP5_MAX_CLIP, MP5_RELOAD, 1.5 ))
+		m_flLoadGrenadeTime = UTIL_WeaponTimeBase() + GetSequenceTime(GET_MODEL_PTR(ENT(pev)), MP5_RELOAD ) + 0.1;
 }
 
-void CMP5::WeaponIdle( void )
+void CMP5::WeaponIdle()
 {
-	ResetEmptySound();
-
-	m_pPlayer->GetAutoaimVector( AUTOAIM_5DEGREES );
-
-	if( m_flTimeWeaponIdle > UTIL_WeaponTimeBase() )
-		return;
-
-	int iAnim;
-	switch( RANDOM_LONG( 0, 1 ) )
+	CBaseToggleWeapon::WeaponIdle(); // launch anims, set speed, jump etc
+	
+	if (m_flLoadGrenadeTime < UTIL_WeaponTimeBase() && !m_iGrenadeLoaded && m_pPlayer->m_rgAmmo[m_iSecondaryAmmoType])
 	{
-	case 0:	
-		iAnim = MP5_LONGIDLE;	
-		break;
-	default:
-	case 1:
-		iAnim = MP5_IDLE1;
-		break;
+		SendWeaponAnim(MP5_LOADGRENADE);
+		WeaponDelay(MP5_LOADGRENADE);
+		m_iGrenadeLoaded = 1;
 	}
+}
 
-	SendWeaponAnim( iAnim );
-
+void CMP5::Idle1( void )
+{
+	SendWeaponAnim( RANDOM_LONG(0, 1) ? MP5_IDLE1 : MP5_IDLE2 );
 	m_flTimeWeaponIdle = UTIL_SharedRandomFloat( m_pPlayer->random_seed, 10, 15 ); // how long till we do this again.
 }
 
@@ -314,8 +328,8 @@ class CMP5AmmoClip : public CBasePlayerAmmo
 	}
 };
 
-LINK_ENTITY_TO_CLASS( ammo_mp5clip, CMP5AmmoClip )
-LINK_ENTITY_TO_CLASS( ammo_9mmAR, CMP5AmmoClip )
+LINK_ENTITY_TO_CLASS( ammo_mp5, CMP5AmmoClip );
+LINK_ENTITY_TO_CLASS( ammo_9mmAR, CMP5AmmoClip );
 
 class CMP5Chainammo : public CBasePlayerAmmo
 {
@@ -343,7 +357,8 @@ class CMP5Chainammo : public CBasePlayerAmmo
 	}
 };
 
-LINK_ENTITY_TO_CLASS( ammo_9mmbox, CMP5Chainammo )
+LINK_ENTITY_TO_CLASS( ammo_9mmbox, CMP5Chainammo );
+LINK_ENTITY_TO_CLASS( ammo_mp5box, CMP5Chainammo );
 
 class CMP5AmmoGrenade : public CBasePlayerAmmo
 {
@@ -370,5 +385,5 @@ class CMP5AmmoGrenade : public CBasePlayerAmmo
 	}
 };
 
-LINK_ENTITY_TO_CLASS( ammo_mp5grenades, CMP5AmmoGrenade )
-LINK_ENTITY_TO_CLASS( ammo_ARgrenades, CMP5AmmoGrenade )
+LINK_ENTITY_TO_CLASS( ammo_mp5grenades, CMP5AmmoGrenade );
+LINK_ENTITY_TO_CLASS( ammo_ARgrenades, CMP5AmmoGrenade );

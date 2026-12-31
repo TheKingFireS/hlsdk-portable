@@ -4510,10 +4510,11 @@ class CParticle : public CPointEntity
 {
 public:
 	void Spawn( void );
-	void Activate( void );
+	//void Activate( void );
 	void Precache( void );
-	void DesiredAction( void );
-	void EXPORT Think( void );
+	void SendInitMessage( CBasePlayer *player ); // buz
+	//void DesiredAction( void );
+	//void EXPORT Think( void );
 
 	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
 };
@@ -4541,13 +4542,22 @@ void CParticle::Precache( void )
 {
 	PRECACHE_MODEL("sprites/null.spr");
 }
-
+/*
 void CParticle::Activate( void )
 {
 	CPointEntity::Activate();
-	UTIL_DesiredAction(this);
+	//UTIL_DesiredAction(this); // buz
+}*/
+
+void CParticle::SendInitMessage( CBasePlayer *player )
+{
+	MESSAGE_BEGIN( MSG_ONE, gmsgParticle, NULL, player->pev );
+		WRITE_SHORT( entindex() );
+		WRITE_STRING( STRING(pev->message) );
+	MESSAGE_END();
 }
 
+/*
 void CParticle::DesiredAction( void )
 {
 	pev->nextthink = gpGlobals->time + 1;
@@ -4559,15 +4569,266 @@ void CParticle::Think( void )
 		WRITE_BYTE( entindex() );
 		WRITE_STRING( STRING(pev->message) );
 	MESSAGE_END();
-}
+}*/ // buz
 
 void CParticle::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 {
 	if ( ShouldToggle( useType, pev->body ) )
 	{
 		pev->body = !pev->body;
-		//ALERT(at_console, "Setting body %d\n", pev->body);
+		//ALERT(at_console, "PARTICLE Setting body %d\n", pev->body); // buz test
 	}
+}
+
+// ======= rain =========
+
+void CRainSettings::Spawn()
+{
+	pev->solid = SOLID_NOT;
+	pev->movetype	= MOVETYPE_NONE;
+	pev->effects |= EF_NODRAW;
+}
+
+void CRainSettings::KeyValue( KeyValueData *pkvd )
+{
+	if (FStrEq(pkvd->szKeyName, "m_flDistance"))
+	{
+		Rain_Distance = atof(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_iMode"))
+	{
+		Rain_Mode = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else	
+	{
+		CBaseEntity::KeyValue( pkvd );
+	}
+}
+
+LINK_ENTITY_TO_CLASS( rain_settings, CRainSettings );
+
+TYPEDESCRIPTION	CRainSettings::m_SaveData[] = 
+{
+	DEFINE_FIELD( CRainSettings, Rain_Distance, FIELD_FLOAT ),
+	DEFINE_FIELD( CRainSettings, Rain_Mode, FIELD_INTEGER ),
+};
+IMPLEMENT_SAVERESTORE( CRainSettings, CBaseEntity );
+
+void CRainModify::Spawn()
+{
+	pev->solid = SOLID_NOT;
+	pev->movetype	= MOVETYPE_NONE;
+	pev->effects |= EF_NODRAW;
+
+	if (FStringNull(pev->targetname))
+		pev->spawnflags |= 1;
+}
+
+void CRainModify::KeyValue( KeyValueData *pkvd )
+{
+	if (FStrEq(pkvd->szKeyName, "m_iDripsPerSecond"))
+	{
+		Rain_Drips = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_flWindX"))
+	{
+		Rain_windX = atof(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_flWindY"))
+	{
+		Rain_windY = atof(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_flRandX"))
+	{
+		Rain_randX = atof(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_flRandY"))
+	{
+		Rain_randY = atof(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_flTime"))
+	{
+		fadeTime = atof(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else	
+	{
+		CBaseEntity::KeyValue( pkvd );
+	}
+}
+
+void CRainModify::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+{
+	if (pev->spawnflags & 1)
+		return; // constant
+
+	if (gpGlobals->deathmatch)
+	{
+		ALERT(at_console, "Rain error: only static rain in multiplayer\n");
+		return; // not in multiplayer
+	}
+
+	CBasePlayer *pPlayer;
+	pPlayer = (CBasePlayer *)CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+
+	if (fadeTime)
+	{ // write to 'ideal' settings
+		pPlayer->Rain_ideal_dripsPerSecond = Rain_Drips;
+		pPlayer->Rain_ideal_randX = Rain_randX;
+		pPlayer->Rain_ideal_randY = Rain_randY;
+		pPlayer->Rain_ideal_windX = Rain_windX;
+		pPlayer->Rain_ideal_windY = Rain_windY;
+
+		pPlayer->Rain_endFade = gpGlobals->time + fadeTime;
+		pPlayer->Rain_nextFadeUpdate = gpGlobals->time + 1;
+	}
+	else
+	{
+		pPlayer->Rain_dripsPerSecond = Rain_Drips;
+		pPlayer->Rain_randX = Rain_randX;
+		pPlayer->Rain_randY = Rain_randY;
+		pPlayer->Rain_windX = Rain_windX;
+		pPlayer->Rain_windY = Rain_windY;
+
+		pPlayer->Rain_needsUpdate = 1;
+	}
+}
+
+LINK_ENTITY_TO_CLASS( rain_modify, CRainModify );
+
+TYPEDESCRIPTION	CRainModify::m_SaveData[] = 
+{
+	DEFINE_FIELD( CRainModify, fadeTime, FIELD_FLOAT ),
+	DEFINE_FIELD( CRainModify, Rain_Drips, FIELD_INTEGER ),
+	DEFINE_FIELD( CRainModify, Rain_randX, FIELD_FLOAT ),
+	DEFINE_FIELD( CRainModify, Rain_randY, FIELD_FLOAT ),
+	DEFINE_FIELD( CRainModify, Rain_windX, FIELD_FLOAT ),
+	DEFINE_FIELD( CRainModify, Rain_windY, FIELD_FLOAT ),
+};
+IMPLEMENT_SAVERESTORE( CRainModify, CBaseEntity );
+
+// ====================================
+// buz - grass
+// ====================================
+#define MAX_TYPE_TEXTURES	8 // must be same as defined in client's grass.cpp
+extern int gmsgGrass;
+
+class CGrassSprite  : public CPointEntity
+{
+public:
+	void Spawn( void );
+	void Precache( void );
+	void KeyValue( KeyValueData *pkvd );
+	void SendInitMessage( CBasePlayer *player );
+
+	virtual int		Save( CSave &save );
+	virtual int		Restore( CRestore &restore );
+	static	TYPEDESCRIPTION m_SaveData[];
+
+//	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value );
+	float	m_fRadius;
+	int		m_iDensity;
+	int		m_fScale;
+	int		m_iMode;
+
+	int m_iNumTextures;
+	int m_strTextures[MAX_TYPE_TEXTURES];
+};
+
+LINK_ENTITY_TO_CLASS( env_grass_sprite, CGrassSprite );
+
+TYPEDESCRIPTION	CGrassSprite::m_SaveData[] = 
+{
+	DEFINE_FIELD( CGrassSprite, m_fRadius, FIELD_FLOAT ),
+	DEFINE_FIELD( CGrassSprite, m_iDensity, FIELD_INTEGER ),
+	DEFINE_FIELD( CGrassSprite, m_fScale, FIELD_INTEGER ),
+	DEFINE_FIELD( CGrassSprite, m_iMode, FIELD_INTEGER ),
+	DEFINE_FIELD( CGrassSprite, m_iNumTextures, FIELD_INTEGER ),
+	DEFINE_ARRAY( CGrassSprite, m_strTextures, FIELD_STRING, MAX_TYPE_TEXTURES ),
+};
+
+IMPLEMENT_SAVERESTORE( CGrassSprite, CPointEntity );
+
+void CGrassSprite::Spawn()
+{
+	Precache();
+	pev->solid = SOLID_NOT;
+	pev->movetype = MOVETYPE_NONE;
+	pev->effects |= EF_NODRAW;
+}
+
+void CGrassSprite::KeyValue( KeyValueData *pkvd )
+{
+	if (FStrEq(pkvd->szKeyName, "m_fRadius"))
+	{
+		m_fRadius = atof(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_iDensity"))
+	{
+		m_iDensity = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_fScale"))
+	{
+		float flscale = atof(pkvd->szValue);
+		m_fScale = (int)(flscale * 256);
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_iMode"))
+	{
+		m_iMode = atoi(pkvd->szValue);
+		pkvd->fHandled = TRUE;
+	}
+	else // add this to texture list
+	{
+		if (m_iNumTextures < MAX_TYPE_TEXTURES)
+		{
+			m_strTextures[m_iNumTextures] = ALLOC_STRING(pkvd->szKeyName);
+			m_iNumTextures++;
+			pkvd->fHandled = TRUE;
+		}
+		else
+			ALERT(at_console, "CGrassSprite Warning: too many textures\n");
+	}
+}
+
+void CGrassSprite::Precache()
+{
+	PRECACHE_MODEL( (char *)STRING(pev->model) );
+//	ALERT(at_console, "precached this suxx %s\n", STRING(pev->model));
+}
+
+void CGrassSprite::SendInitMessage( CBasePlayer *player )
+{
+	// grass info message format:
+	//		coord radius
+	//		coord height
+	//		short numents
+	//		short (sprite scale)*256
+	//		byte  mode
+	//		byte  numtextures
+	//			strings[numtextures] texture names
+	//		string sprite name
+
+	MESSAGE_BEGIN( MSG_ONE, gmsgGrass, NULL, player->pev );
+		WRITE_COORD( m_fRadius );
+		WRITE_COORD( pev->origin[2] );
+		WRITE_SHORT( m_iDensity );
+		WRITE_SHORT( m_fScale );
+		WRITE_BYTE( m_iMode );
+		WRITE_BYTE( m_iNumTextures );
+		for (int i = 0; i < m_iNumTextures; i++)
+			WRITE_STRING( STRING(m_strTextures[i]) );
+		WRITE_STRING( STRING(pev->model) );
+	MESSAGE_END();
 }
 
 // =================================
@@ -4643,3 +4904,183 @@ public:
 };
 
 LINK_ENTITY_TO_CLASS( env_static_decal, CStaticDecal );
+
+// =================================
+// buz: 3d sky info messages
+//
+// envpos_sky: sets view origin in 3d sky
+//		origin	- origin
+//		skin	- ambientlight
+//		body	- shadelight
+//		flags	- use amblight hack | use shadelight hack
+//		
+// envpos_world: sets view origin in world (when sky movement requed)
+//		origin	- origin
+//		health	- speed
+//
+// =================================
+extern int gmsgSkymarker_Sky;
+extern int gmsgSkymarker_World;
+
+#define SKYFLAG_USE_AMBLIGHT_HACK		1
+#define SKYFLAG_USE_SHADELIGHT_HACK		2
+
+class CEnvPos_Sky : public CPointEntity
+{
+public:
+	void Spawn()
+	{
+		pev->solid = SOLID_NOT;
+		pev->movetype = MOVETYPE_NONE;
+		pev->effects |= EF_NODRAW;
+	}
+	
+	void SendInitMessage( CBasePlayer *player )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgSkymarker_Sky, NULL, player->pev );
+			WRITE_COORD( pev->origin.x );
+			WRITE_COORD( pev->origin.y );
+			WRITE_COORD( pev->origin.z );
+			WRITE_BYTE( pev->spawnflags );
+			if (pev->spawnflags & SKYFLAG_USE_AMBLIGHT_HACK)
+				WRITE_BYTE( pev->skin );
+			if (pev->spawnflags & SKYFLAG_USE_SHADELIGHT_HACK)
+				WRITE_BYTE( pev->body );
+		MESSAGE_END();
+	}
+};
+
+
+class CEnvPos_World : public CPointEntity
+{
+public:
+	void Spawn()
+	{
+		pev->solid = SOLID_NOT;
+		pev->movetype = MOVETYPE_NONE;
+		pev->effects |= EF_NODRAW;
+	}
+	
+	void SendInitMessage( CBasePlayer *player )
+	{
+		MESSAGE_BEGIN( MSG_ONE, gmsgSkymarker_World, NULL, player->pev );
+			WRITE_COORD( pev->origin.x );
+			WRITE_COORD( pev->origin.y );
+			WRITE_COORD( pev->origin.z );
+			WRITE_COORD( pev->health );
+		MESSAGE_END();
+	}
+};
+
+LINK_ENTITY_TO_CLASS( envpos_sky, CEnvPos_Sky );
+LINK_ENTITY_TO_CLASS( envpos_world, CEnvPos_World );
+
+// buz: trigger_followme
+// formally, it does not any special, just fires target entity with chosen use type,
+// and player sent as caller
+
+class CTriggerFollow : public CPointEntity
+{
+public:
+	void Spawn()
+	{
+		pev->solid = SOLID_NOT;
+		pev->movetype = MOVETYPE_NONE;
+		pev->effects |= EF_NODRAW;
+	}
+	
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+	{
+		CBaseEntity *pEnt = CBaseEntity::Instance(g_engfuncs.pfnPEntityOfEntIndex(1));
+		if (pEnt && pEnt->IsPlayer())
+		{
+			USE_TYPE send = USE_TOGGLE;
+			if (pev->impulse == 0) send = USE_ON;
+			else if (pev->impulse == 1) send = USE_OFF;
+			FireTargets(STRING(pev->target), this, pEnt, send, 0);
+		}
+		else
+			ALERT(at_console, "ERROR: cant get player!\n");
+	}			
+};
+
+LINK_ENTITY_TO_CLASS( trigger_followme, CTriggerFollow );
+
+// buz: dynamic light entity
+#define SF_DYNLIGHT_STARTOFF 1
+
+class CDynamicLight : public CPointEntity
+{
+public:
+	void Spawn()
+	{
+		pev->solid = SOLID_NOT;
+		pev->movetype = MOVETYPE_NONE;
+		pev->renderfx = 71; // dynamic light
+
+		Precache();
+		SET_MODEL(ENT(pev),"sprites/null.spr"); // should be visible to send to client
+		UTIL_SetSize(pev, g_vecZero, g_vecZero);
+
+		if (pev->spawnflags & SF_DYNLIGHT_STARTOFF)
+			pev->effects |= EF_NODRAW;
+
+		pev->renderamt = pev->renderamt / 8;
+	}
+
+	void Precache()
+	{
+		PRECACHE_MODEL("sprites/null.spr");
+	}
+
+	STATE GetState( void )
+	{
+		if (pev->effects & EF_NODRAW)
+			return STATE_OFF;
+		else
+			return STATE_ON;
+	}
+	
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+	{
+	//	if (!ShouldToggle( useType ))
+	//		return;
+
+		if (useType == USE_ON)
+			pev->effects &= ~EF_NODRAW;
+		else if (useType == USE_OFF)
+			pev->effects |= EF_NODRAW;
+		else if (useType == USE_TOGGLE)
+		{
+			if (pev->effects & EF_NODRAW)
+				pev->effects &= ~EF_NODRAW;
+			else
+				pev->effects |= EF_NODRAW;
+		}
+	}			
+};
+
+LINK_ENTITY_TO_CLASS( env_dynlight, CDynamicLight );
+
+/*
+// trigger_crash, debug testing entity
+
+class CTriggerCrash : public CPointEntity
+{
+public:
+	void Spawn()
+	{
+		pev->solid = SOLID_NOT;
+		pev->movetype = MOVETYPE_NONE;
+		pev->effects |= EF_NODRAW;
+	}
+
+	void Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
+	{
+		// this will cause crash
+		int *ptr = 0;
+		*ptr = 5;
+	}			
+};
+
+LINK_ENTITY_TO_CLASS( trigger_crash, CTriggerCrash );*/

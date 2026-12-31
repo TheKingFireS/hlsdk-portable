@@ -147,6 +147,8 @@ void CEnvExplosion::Spawn( void )
 	m_spriteScale = (int)flSpriteScale;
 }
 
+extern int gmsgCustomDLight; // buz
+
 void CEnvExplosion::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value )
 { 
 	TraceResult tr;
@@ -203,6 +205,16 @@ void CEnvExplosion::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE
 			WRITE_BYTE( (BYTE)m_spriteScale ); // scale * 10
 			WRITE_BYTE( 15 ); // framerate
 			WRITE_BYTE( TE_EXPLFLAG_NONE );
+		MESSAGE_END();
+
+		// buz:
+		MESSAGE_BEGIN( MSG_PAS, gmsgCustomDLight, pev->origin );
+			WRITE_COORD( pev->origin.x );
+			WRITE_COORD( pev->origin.y );
+			WRITE_COORD( pev->origin.z );
+			WRITE_BYTE( 25 );	// radius / 10
+			WRITE_BYTE( 15 );	// life * 10
+			WRITE_BYTE( 30 );	// decay / 10
 		MESSAGE_END();
 	}
 	else

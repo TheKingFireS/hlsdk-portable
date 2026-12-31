@@ -34,6 +34,7 @@
 #include "soundent.h"
 #include "gamerules.h"
 #include "game.h"
+#include "player.h" // buz
 
 #define MONSTER_CUT_CORNER_DIST		8 // 8 means the monster's bounding box is contained without the box of the node in WC
 
@@ -110,6 +111,11 @@ TYPEDESCRIPTION	CBaseMonster::m_SaveData[] =
 
 	DEFINE_FIELD( CBaseMonster, m_scriptState, FIELD_INTEGER ),
 	DEFINE_FIELD( CBaseMonster, m_pCine, FIELD_CLASSPTR ),
+
+	DEFINE_FIELD( CBaseMonster, m_hRushEntity, FIELD_STRING ), // buz
+	DEFINE_FIELD( CBaseMonster, m_iRushMovetype, FIELD_INTEGER ), // buz
+	DEFINE_FIELD( CBaseMonster, m_flRushDistance, FIELD_FLOAT ), // buz
+	DEFINE_FIELD( CBaseMonster, m_iUseAlertAnims, FIELD_INTEGER ), // buz	
 };
 
 //IMPLEMENT_SAVERESTORE( CBaseMonster, CBaseToggle )
@@ -338,6 +344,16 @@ void CBaseMonster::Look( int iDistance )
 				 !FBitSet( pSightEnt->pev->spawnflags, SF_MONSTER_PRISONER ) && 
 				 pSightEnt->pev->health > 0 )
 			{
+				// buz
+				if (!FStringNull(pSightEnt->pev->noise3) && !FStringNull(pev->targetname))
+				{
+					if (FClassnameIs(pSightEnt->pev,"monster_target"))
+					{
+						if (!FStrEq(STRING(pev->targetname), STRING(pSightEnt->pev->noise3)))
+							continue;
+					}
+				}
+
 				// the looker will want to consider this entity
 				// don't check anything else about an entity that can't be seen, or an entity that you don't care about.
 				if( IRelationship( pSightEnt ) != R_NO && FInViewCone( pSightEnt ) && !FBitSet( pSightEnt->pev->flags, FL_NOTARGET ) && FVisible( pSightEnt ) )
@@ -615,6 +631,7 @@ int CBaseMonster::IgnoreConditions( void )
 void CBaseMonster::RouteClear( void )
 {
 	RouteNew();
+	pev->gaitsequence = 0; // buz
 	m_movementGoal = MOVEGOAL_NONE;
 	m_movementActivity = ACT_IDLE;
 	Forget( bits_MEMORY_MOVE_FAILED );
@@ -1059,6 +1076,7 @@ int CBaseMonster::CheckEnemy( CBaseEntity *pEnemy )
 
 	iUpdatedLKP = FALSE;
 	ClearConditions( bits_COND_ENEMY_FACING_ME );
+	ClearConditions ( bits_COND_CROUCH_NOT_SAFE ); // buz
 
 	if( !FVisible( pEnemy ) )
 	{
@@ -1073,6 +1091,23 @@ int CBaseMonster::CheckEnemy( CBaseEntity *pEnemy )
 		SetConditions( bits_COND_ENEMY_DEAD );
 		ClearConditions( bits_COND_SEE_ENEMY | bits_COND_ENEMY_OCCLUDED );
 		return FALSE;
+	}
+
+	// buz: check, is it safe to hide just by crouching? (when monster needs to reload or hurt)
+	if ( m_afCapability & bits_CAP_CROUCH_COVER )
+	{		
+		CBaseMonster *pEnemyMonster = pEnemy->MyMonsterPointer();
+		if (pEnemyMonster)
+		{
+			TraceResult tr;
+			Vector vecEnemy = pEnemyMonster->GetGunPosition( );
+			Vector vecMeCrouched = pev->origin + Vector(0, 0, 36);
+			UTIL_TraceLine(vecEnemy, vecMeCrouched, ignore_monsters, ignore_glass, ENT(pev)/*pentIgnore*/, &tr);
+			if (tr.flFraction == 1.0) // can be shot, not safe
+			{
+				SetConditions( bits_COND_CROUCH_NOT_SAFE );
+			}
+		}
 	}
 
 	Vector vecEnemyPos = pEnemy->pev->origin;
@@ -1296,6 +1331,7 @@ void CBaseMonster::SetSequenceByName( const char *szSequence )
 // DON"T USE SETORIGIN! 
 //=========================================================
 #define	LOCAL_STEP_SIZE	16
+//#define	LOCAL_STEP_SIZE	8 // buz test
 int CBaseMonster::CheckLocalMove( const Vector &vecStart, const Vector &vecEnd, CBaseEntity *pTarget, float *pflDist )
 {
 	Vector vecStartPos;// record monster's position before trying the move
@@ -1829,8 +1865,11 @@ void CBaseMonster::Move( float flInterval )
 	vecDir = ( m_Route[m_iRouteIndex].vecLocation - pev->origin ).Normalize();
 	flWaypointDist = ( m_Route[m_iRouteIndex].vecLocation - pev->origin ).Length2D();
 
-	MakeIdealYaw( m_Route[m_iRouteIndex].vecLocation );
-	ChangeYaw( pev->yaw_speed );
+	if (!pev->gaitsequence) // buz: dont turn strafing monsters
+	{
+		MakeIdealYaw( m_Route[m_iRouteIndex].vecLocation );
+		ChangeYaw( pev->yaw_speed );
+	}
 
 	// if the waypoint is closer than CheckDist, CheckDist is the dist to waypoint
 	if( flWaypointDist < DIST_TO_CHECK )
@@ -1916,6 +1955,10 @@ void CBaseMonster::Move( float flInterval )
 					TaskFail();
 					ALERT( at_aiconsole, "%s Failed to move (%d)!\n", STRING( pev->classname ), HasMemory( bits_MEMORY_MOVE_FAILED ) );
 					//ALERT( at_aiconsole, "%f, %f, %f\n", pev->origin.z, ( pev->origin + ( vecDir * flCheckDist ) ).z, m_Route[m_iRouteIndex].vecLocation.z );
+
+					// buz: if blocker is player, tell him to move away from my path!
+					if (pBlocker->IsPlayer())
+						BlockedByPlayer((CBasePlayer*)pBlocker);
 				}
 				return;
 			}
@@ -1969,14 +2012,30 @@ void CBaseMonster::MoveExecute( CBaseEntity *pTargetEnt, const Vector &vecDir, f
 	if( m_IdealActivity != m_movementActivity )
 		m_IdealActivity = m_movementActivity;
 
-	float flTotal = m_flGroundSpeed * pev->framerate * flInterval;
-	float flStep;
-	while( flTotal > 0.001f )
+	// buz: strafing monsters movement
+	if( pev->gaitsequence )
 	{
-		// don't walk more than 16 units or stairs stop working
-		flStep = Q_min( 16.0f, flTotal );
-		UTIL_MoveToOrigin( ENT( pev ), m_Route[m_iRouteIndex].vecLocation, flStep, MOVE_NORMAL );
-		flTotal -= flStep;
+		float flTotal = m_flGroundSpeed * flInterval;
+		float flStep;
+		while( flTotal > 0.001f )
+		{
+			// don't walk more than 16 units or stairs stop working
+			flStep = Q_min( 16.0f, flTotal );
+			UTIL_MoveToOrigin( ENT( pev ), m_Route[m_iRouteIndex].vecLocation, flStep, MOVE_STRAFE );
+			flTotal -= flStep;
+		}
+	}
+	else
+	{
+		float flTotal = m_flGroundSpeed * pev->framerate * flInterval;
+		float flStep;
+		while( flTotal > 0.001f )
+		{
+			// don't walk more than 16 units or stairs stop working
+			flStep = Q_min( 16.0f, flTotal );
+			UTIL_MoveToOrigin( ENT( pev ), m_Route[m_iRouteIndex].vecLocation, flStep, MOVE_NORMAL );
+			flTotal -= flStep;
+		}
 	}
 	// ALERT( at_console, "dist %f\n", m_flGroundSpeed * pev->framerate * flInterval );
 }
@@ -2000,11 +2059,20 @@ void CBaseMonster::MonsterInit( void )
 
 	// Set fields common to all monsters
 	pev->effects		= 0;
-	pev->takedamage		= DAMAGE_AIM;
+
+	// buz
+	/*if ( pev->spawnflags & SF_MONSTER_INVINCIBLE )
+		pev->takedamage		= DAMAGE_NO;
+	else*/
+		pev->takedamage		= DAMAGE_AIM;
+
 	pev->ideal_yaw		= pev->angles.y;
 	pev->max_health		= pev->health;
 	pev->deadflag		= DEAD_NO;
 	m_IdealMonsterState	= MONSTERSTATE_IDLE;// Assume monster will be idle, until proven otherwise
+
+	//if (m_iStartAlert)
+	//	m_IdealMonsterState	= MONSTERSTATE_ALERT; // buz
 
 	m_IdealActivity = ACT_IDLE;
 
@@ -2031,6 +2099,13 @@ void CBaseMonster::MonsterInit( void )
 	SetThink( &CBaseMonster::MonsterInitThink );
 	SetNextThink( 0.1f );
 	SetUse( &CBaseMonster::MonsterUse );
+
+	// buz: force body selection
+	if( pev->impulse )
+	{
+		pev->body = pev->impulse;
+		pev->impulse = 0;
+	}
 }
 
 //=========================================================
@@ -2097,6 +2172,13 @@ void CBaseMonster::StartMonster( void )
 	if( LookupActivity( ACT_MELEE_ATTACK2 ) != ACTIVITY_NOT_AVAILABLE )
 	{
 		m_afCapability |= bits_CAP_MELEE_ATTACK2;
+	}
+
+	// buz: ACT_TWITCH is cover animation
+	if ((LookupActivity ( ACT_TWITCH ) != ACTIVITY_NOT_AVAILABLE) &&
+		 !FClassnameIs(pev,"monster_leech")) // hack: leech uses ACT_TWITCH animation
+	{
+		m_afCapability |= bits_CAP_CROUCH_COVER;
 	}
 
 	// Raise monster off the floor one unit, then drop to floor
@@ -2178,25 +2260,26 @@ int CBaseMonster::TaskIsRunning( void )
 //=========================================================
 int CBaseMonster::IRelationship( CBaseEntity *pTarget )
 {
-	static int iEnemy[17][17] =
-	{			 //   NONE	MACH	PLYR	HPASS	HMIL	AMIL	APASS	AMONST	APREY	APRED	INSECT	PLRALY	PBWPN	ABWPN	FACT_A	FACT_B	FACT_C
-	/*NONE*/		{ R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO },
-	/*MACHINE*/		{ R_NO,	R_NO,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL },
-	/*PLAYER*/		{ R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL },
-	/*HUMANPASSIVE*/{ R_NO,	R_NO,	R_AL,	R_AL,	R_HT,	R_FR,	R_NO,	R_HT,	R_DL,	R_FR,	R_NO,	R_AL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*HUMANMILITAR*/{ R_NO,	R_NO,	R_HT,	R_DL,	R_NO,	R_HT,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_HT,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*ALIENMILITAR*/{ R_NO,	R_DL,	R_HT,	R_DL,	R_HT,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*ALIENPASSIVE*/{ R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*ALIENMONSTER*/{ R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*ALIENPREY   */{ R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_NO,	R_NO,	R_FR,	R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*ALIENPREDATO*/{ R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_NO,	R_HT,	R_DL,	R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*INSECT*/		{ R_FR,	R_FR,	R_FR,	R_FR,	R_FR,	R_NO,	R_FR,	R_FR,	R_FR,	R_FR,	R_NO,	R_FR,	R_NO,	R_NO,	R_FR,	R_FR,	R_FR },
-	/*PLAYERALLY*/	{ R_NO,	R_DL,	R_AL,	R_AL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*PBIOWEAPON*/	{ R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
-	/*ABIOWEAPON*/	{ R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_AL,	R_NO,	R_DL,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL },
-	/*FACTION_A*/   { R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_AL,	R_DL,	R_DL },
-	/*FACTION_B*/   { R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_AL,	R_DL },
-	/*FACTION_C*/   { R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_AL }
+	static int iEnemy[18][18] =
+	{			 //   NONE	MACH	PLYR	HPASS	HMIL	AMIL	APASS	AMONST	APREY	APRED	INSECT	PLRALY	PBWPN	ABWPN	FACT_A	FACT_B	FACT_C	TERR
+	/*NONE*/		{ R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO },
+	/*MACHINE*/		{ R_NO,	R_NO,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*PLAYER*/		{ R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*HUMANPASSIVE*/{ R_NO,	R_NO,	R_AL,	R_AL,	R_HT,	R_FR,	R_NO,	R_HT,	R_DL,	R_FR,	R_NO,	R_AL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*HUMANMILITAR*/{ R_NO,	R_NO,	R_HT,	R_DL,	R_NO,	R_HT,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_HT,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*ALIENMILITAR*/{ R_NO,	R_DL,	R_HT,	R_DL,	R_HT,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*ALIENPASSIVE*/{ R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*ALIENMONSTER*/{ R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*ALIENPREY   */{ R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_NO,	R_NO,	R_FR,	R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*ALIENPREDATO*/{ R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_NO,	R_HT,	R_DL,	R_NO,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*INSECT*/		{ R_FR,	R_FR,	R_FR,	R_FR,	R_FR,	R_NO,	R_FR,	R_FR,	R_FR,	R_FR,	R_NO,	R_FR,	R_NO,	R_NO,	R_FR,	R_FR,	R_FR,	R_DL },
+	/*PLAYERALLY*/	{ R_NO,	R_DL,	R_AL,	R_AL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_NO,	R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*PBIOWEAPON*/	{ R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*ABIOWEAPON*/	{ R_NO,	R_NO,	R_DL,	R_DL,	R_DL,	R_AL,	R_NO,	R_DL,	R_DL,	R_NO,	R_NO,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL },
+	/*FACTION_A*/   { R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_AL,	R_DL,	R_DL,	R_DL },
+	/*FACTION_B*/   { R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_AL,	R_DL,	R_DL },
+	/*FACTION_C*/   { R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_AL,	R_DL },
+	/*TERRORISTS*/  { R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_NO,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_DL,	R_AL } // buz
 	};
 
 	int iTargClass = pTarget->Classify();
@@ -2966,6 +3049,7 @@ void CBaseMonster::KeyValue( KeyValueData *pkvd )
 	else if( FStrEq( pkvd->szKeyName, "TriggerCondition" ) )
 	{
 		m_iTriggerCondition = atoi( pkvd->szValue );
+		//ALERT(at_console, "trigger cond set to %d\n", m_iTriggerCondition);
 		pkvd->fHandled = TRUE;
 	}
 	else if (FStrEq(pkvd->szKeyName, "m_iClass") ) //LRC
@@ -2976,6 +3060,11 @@ void CBaseMonster::KeyValue( KeyValueData *pkvd )
 	else if (FStrEq(pkvd->szKeyName, "m_iPlayerReact") ) //LRC
 	{
 		m_iPlayerReact = atoi( pkvd->szValue );
+		pkvd->fHandled = TRUE;
+	}
+	else if (FStrEq(pkvd->szKeyName, "m_iStartAlert") ) //buz
+	{
+		m_iUseAlertAnims = atoi( pkvd->szValue );
 		pkvd->fHandled = TRUE;
 	}
 	else
@@ -3418,6 +3507,13 @@ BOOL CBaseMonster::GetEnemy( void )
 
 	if( m_hEnemy != 0 )
 	{
+		// buz: if enemy is player, store myself in his data, so player's allies will attack me
+		if (m_hEnemy->IsPlayer())
+		{
+			CBasePlayer *pplayer = (CBasePlayer*)((CBaseEntity*)m_hEnemy);
+			pplayer->m_hLastEnemy = this;
+		}
+
 		// monster has an enemy.
 		return TRUE;
 	}

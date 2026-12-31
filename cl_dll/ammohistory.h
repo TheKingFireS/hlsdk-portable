@@ -21,10 +21,11 @@
 
 // this is the max number of items in each bucket
 #define MAX_WEAPON_POSITIONS		MAX_WEAPON_SLOTS
+extern WEAPON *gpActiveSel;
 
 class WeaponsResource
 {
-private:
+public: // buz: made public to access from drawing code (valves idea about WR is suxx)
 	// Information about weapons & ammo
 	WEAPON		rgWeapons[MAX_WEAPONS];	// Weapons Array
 
@@ -42,6 +43,7 @@ public:
 	void Reset( void )
 	{
 		iOldWeaponBits = 0;
+		m_iSelectedColumn = -1;
 		memset( rgSlots, 0, sizeof rgSlots );
 		memset( riAmmo, 0, sizeof riAmmo );
 	}
@@ -59,11 +61,15 @@ public:
 	void PickupWeapon( WEAPON *wp )
 	{
 		rgSlots[wp->iSlot][wp->iSlotPos] = wp;
+		if ((m_iSelectedColumn == wp->iSlot) && !gpActiveSel) // buz: menu active, but no weapons in this category
+			gpActiveSel = wp;
 	}
 
 	void DropWeapon( WEAPON *wp )
 	{
 		rgSlots[wp->iSlot][wp->iSlotPos] = NULL;
+		if (wp == gpActiveSel) // buz: removed current weapon
+			gpActiveSel = GetFirstPos( wp->iSlot );
 	}
 
 	void DropAllWeapons( void )
@@ -80,8 +86,10 @@ public:
 	void LoadWeaponSprites( WEAPON* wp );
 	void LoadAllWeaponSprites( void );
 	WEAPON* GetFirstPos( int iSlot );
+	WEAPON* GetLastPos( int iSlot ); // buz
 	void SelectSlot( int iSlot, int fAdvance, int iDirection );
 	WEAPON* GetNextActivePos( int iSlot, int iSlotPos );
+	WEAPON* GetPrevActivePos( int iSlot, int iSlotPos ); // buz
 
 	int HasAmmo( WEAPON *p );
 
@@ -93,6 +101,9 @@ public:
 	int CountAmmo( int iId );
 
 	HSPRITE* GetAmmoPicFromWeapon( int iAmmoId, wrect_t& rect );
+
+	int m_iSelectedColumn; // buz: -1 means menu inactive
+	float m_rgColumnSizes[MAX_WEAPON_SLOTS]; // buz
 };
 
 extern WeaponsResource gWR;

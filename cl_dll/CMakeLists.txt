@@ -57,22 +57,8 @@ if (USE_STATIC_FREEVGUI)
 endif()
 
 set (CLDLL_SOURCES
-	../dlls/crossbow.cpp
-	../dlls/crowbar.cpp
-	../dlls/egon.cpp
-	../dlls/gauss.cpp
-	../dlls/handgrenade.cpp
-	../dlls/hornetgun.cpp
-	../dlls/mp5.cpp
-	../dlls/python.cpp
-	../dlls/rpg.cpp
-	../dlls/satchel.cpp
-	../dlls/shotgun.cpp
-	../dlls/squeakgrenade.cpp
-	../dlls/tripmine.cpp
-	../dlls/glock.cpp
 	ev_hldm.cpp
-	hl/hl_baseentity.cpp
+	#hl/hl_baseentity.cpp
 	hl/hl_events.cpp
 	hl/hl_objects.cpp
 	hl/hl_weapons.cpp
@@ -81,7 +67,7 @@ set (CLDLL_SOURCES
 	ammohistory.cpp
 	battery.cpp
 	cdll_int.cpp
-	com_weapons.cpp
+	#com_weapons.cpp
 	death.cpp
 	demo.cpp
 	entity.cpp
@@ -127,6 +113,36 @@ set (CLDLL_SOURCES
 )
 
 list(APPEND CLDLL_SOURCES
+	paranoia/exception.cpp
+	paranoia/gl_debug.cpp
+	paranoia/gl_decals.cpp
+	paranoia/gl_light_dynamic.cpp
+	paranoia/gl_lightmap.cpp
+	paranoia/gl_model.cpp
+	paranoia/gl_postprocess.cpp
+	paranoia/gl_renderer.cpp
+	paranoia/gl_rsurf.cpp
+	paranoia/gl_sky.cpp
+	paranoia/gl_studiomodel.cpp
+	paranoia/gl_texloader.cpp
+	paranoia/glmanager.cpp
+	paranoia/glows.cpp
+	paranoia/grass.cpp
+	paranoia/log.cpp
+	paranoia/mp3.cpp
+	paranoia/quake_bsp.cpp
+	paranoia/rain.cpp
+	paranoia/triapiobjects.cpp
+	paranoia/vgui_gamma.cpp
+	paranoia/vgui_hud.cpp
+	paranoia/vgui_paranoiatext.cpp
+	paranoia/vgui_radio.cpp
+	paranoia/vgui_subtitles.cpp
+	paranoia/vgui_tabpanel.cpp
+	paranoia/vgui_tips.cpp
+)
+
+list(APPEND CLDLL_SOURCES
 	vgui_int.cpp
 	vgui_ClassMenu.cpp
 	vgui_ConsolePanel.cpp
@@ -163,7 +179,7 @@ else()
 		../external/openbsd/strlcat.c)
 endif()
 
-include_directories (. hl/ ../dlls ../dlls/wpn_shared ../common ../engine ../pm_shared ../game_shared ../public ../dlls/paranoia)
+include_directories (. hl/ paranoia ../dlls ../dlls/wpn_shared ../common ../engine ../pm_shared ../game_shared ../public ../dlls/paranoia)
 
 if (GOLDSOURCE_SUPPORT)
 	include_directories (../external/)

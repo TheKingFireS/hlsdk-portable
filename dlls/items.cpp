@@ -86,6 +86,13 @@ void CWorldItem::Spawn( void )
 	REMOVE_ENTITY( edict() );
 }
 
+// Wargon: SaveData для юзабельных итемов.
+TYPEDESCRIPTION CItem::m_SaveData[] = 
+{
+	DEFINE_FIELD( CItem, m_iCurrCaps, FIELD_INTEGER ),
+};
+IMPLEMENT_SAVERESTORE( CItem, CBaseEntity );
+
 void CItem::Spawn( void )
 {
 	pev->movetype = MOVETYPE_TOSS;
@@ -93,6 +100,10 @@ void CItem::Spawn( void )
 	UTIL_SetOrigin( this, pev->origin );
 	UTIL_SetSize( pev, Vector( -16, -16, 0 ), Vector( 16, 16, 16 ) );
 	SetTouch( &CItem::ItemTouch );
+
+	// Wargon: Итем юзабельный.
+	SetUse( &CItem::ItemUse );
+	m_iCurrCaps = CBaseEntity::ObjectCaps() | FCAP_IMPULSE_USE;
 
 	if( DROP_TO_FLOOR(ENT( pev ) ) == 0 )
 	{
@@ -125,7 +136,11 @@ void CItem::ItemTouch( CBaseEntity *pOther )
 	{
 		SUB_UseTargets( pOther, USE_TOGGLE, 0 );
 		SetTouch( NULL );
-		
+
+		// Wargon: Итем неюзабельный.
+		SetUse( NULL );
+		m_iCurrCaps = CBaseEntity::ObjectCaps();
+
 		// player grabbed the item. 
 		g_pGameRules->PlayerGotItem( pPlayer, this );
 		if( g_pGameRules->ItemShouldRespawn( this ) == GR_ITEM_RESPAWN_YES )
@@ -145,6 +160,10 @@ void CItem::ItemTouch( CBaseEntity *pOther )
 
 CBaseEntity* CItem::Respawn( void )
 {
+	// Wargon: Итем юзабельный.
+	SetUse( NULL );
+	m_iCurrCaps = CBaseEntity::ObjectCaps();
+
 	SetTouch( NULL );
 	pev->effects |= EF_NODRAW;
 
@@ -167,9 +186,15 @@ void CItem::Materialize( void )
 
 	SetTouch( &CItem::ItemTouch );
 	SetThink( NULL );
+
+	// Wargon: Итем юзабельный.
+	SetUse( &CItem::ItemUse );
+	m_iCurrCaps = CBaseEntity::ObjectCaps() | FCAP_IMPULSE_USE;
 }
 
 #define SF_SUIT_SHORTLOGON		0x0001
+#define SF_SUIT_WITHHEADSHIELD	0x0002
+#define SF_SUIT_WITHARMOR		0x0004
 
 class CItemSuit : public CItem
 {
@@ -193,10 +218,24 @@ class CItemSuit : public CItem
 		if( pPlayer->pev->weapons & ( 1<<WEAPON_SUIT ) )
 			return FALSE;
 
-		if( pev->spawnflags & SF_SUIT_SHORTLOGON )
+		if( pev->spawnflags & SF_SUIT_WITHHEADSHIELD )
+		{
+			if ( pPlayer->pev->weapons & (1<<WEAPON_HEADSHIELD) )
+				return FALSE;
+
+			pPlayer->pev->weapons |= (1<<WEAPON_HEADSHIELD);
+		}
+
+		if ( pev->spawnflags & SF_SUIT_WITHARMOR )
+		{
+			pPlayer->pev->armorvalue = MAX_NORMAL_BATTERY;
+		}
+
+		// buz
+/*		if ( pev->spawnflags & SF_SUIT_SHORTLOGON )
 			EMIT_SOUND_SUIT( pPlayer->edict(), "!HEV_A0" );		// short version of suit logon,
 		else
-			EMIT_SOUND_SUIT( pPlayer->edict(), "!HEV_AAx" );	// long version of suit logon
+			EMIT_SOUND_SUIT( pPlayer->edict(), "!HEV_AAx" );*/	// long version of suit logon
 
 		pPlayer->pev->weapons |= ( 1 << WEAPON_SUIT );
 		return TRUE;
@@ -275,6 +314,51 @@ class CItemBattery : public CItem
 
 LINK_ENTITY_TO_CLASS( item_battery, CItemBattery )
 
+// buz: big battery, 100%
+class CItemArmour : public CItem
+{
+	void Spawn( void )
+	{ 
+		Precache( );
+		if (pev->model)
+			SET_MODEL(ENT(pev), STRING(pev->model)); //LRC
+		else
+			SET_MODEL(ENT(pev), "models/w_armour.mdl");
+		CItem::Spawn( );
+	}
+	void Precache( void )
+	{
+		if (pev->model)
+			PRECACHE_MODEL((char*)STRING(pev->model)); //LRC
+		else
+			PRECACHE_MODEL ("models/w_armour.mdl");
+
+		PRECACHE_SOUND( "items/armour.wav" );
+	}
+	BOOL MyTouch( CBasePlayer *pPlayer )
+	{
+		if ( pPlayer->pev->deadflag != DEAD_NO )
+		{
+			return FALSE;
+		}
+
+		if (pPlayer->pev->armorvalue < MAX_NORMAL_BATTERY)
+		{
+			pPlayer->pev->armorvalue = MAX_NORMAL_BATTERY;
+			EMIT_SOUND( pPlayer->edict(), CHAN_ITEM, "items/armour.wav", 1, ATTN_NORM );
+
+			MESSAGE_BEGIN( MSG_ONE, gmsgItemPickup, NULL, pPlayer->pev );
+				WRITE_STRING( STRING(pev->classname) );
+			MESSAGE_END();
+
+			return TRUE;		
+		}
+		return FALSE;
+	}
+};
+
+LINK_ENTITY_TO_CLASS(item_armour, CItemArmour);
+
 class CItemAntidote : public CItem
 {
 	void Spawn( void )
@@ -348,11 +432,84 @@ class CItemLongJump : public CItem
 				WRITE_STRING( STRING( pev->classname ) );
 			MESSAGE_END();
 
-			EMIT_SOUND_SUIT( pPlayer->edict(), "!HEV_A1" );	// Play the longjump sound UNDONE: Kelly? correct sound?
+// buz		EMIT_SOUND_SUIT( pPlayer->edict(), "!HEV_A1" );	// Play the longjump sound UNDONE: Kelly? correct sound?
 			return TRUE;		
 		}
 		return FALSE;
 	}
 };
 
-LINK_ENTITY_TO_CLASS( item_longjump, CItemLongJump )
+LINK_ENTITY_TO_CLASS( item_longjump, CItemLongJump );
+
+// buz: gasmask
+class CItemGasMask : public CItem
+{
+	void Spawn( void )
+	{ 
+		Precache( );
+		SET_MODEL(ENT(pev), "models/w_gasmask.mdl");
+		CItem::Spawn( );
+	}
+	void Precache( void )
+	{
+		PRECACHE_MODEL ("models/w_gasmask.mdl");
+		PRECACHE_SOUND( "items/gunpickup2.wav" );
+	}
+	BOOL MyTouch( CBasePlayer *pPlayer )
+	{
+	//	if ( pPlayer->m_iHasGasMask )
+		if ( pPlayer->pev->weapons & (1<<WEAPON_GASMASK) )
+		{
+			return FALSE;
+		}
+
+	//	pPlayer->m_iHasGasMask = 1;
+		pPlayer->pev->weapons |= (1<<WEAPON_GASMASK);
+
+		MESSAGE_BEGIN( MSG_ONE, gmsgItemPickup, NULL, pPlayer->pev );
+			WRITE_STRING( STRING(pev->classname) );
+		MESSAGE_END();
+
+		EMIT_SOUND( pPlayer->edict(), CHAN_ITEM, "items/gunpickup2.wav", 1, ATTN_NORM );
+		return TRUE;
+	}
+};
+
+LINK_ENTITY_TO_CLASS( item_gasmask, CItemGasMask );
+
+
+
+
+// buz: head shield
+class CItemHeadShield : public CItem
+{
+	void Spawn( void )
+	{ 
+		Precache( );
+		SET_MODEL(ENT(pev), "models/w_headshield.mdl");
+		CItem::Spawn( );
+	}
+	void Precache( void )
+	{
+		PRECACHE_MODEL ("models/w_headshield.mdl");
+		PRECACHE_SOUND( "items/gunpickup2.wav" );
+	}
+	BOOL MyTouch( CBasePlayer *pPlayer )
+	{
+		if ( pPlayer->pev->weapons & (1<<WEAPON_HEADSHIELD) )
+		{
+			return FALSE;
+		}
+
+		pPlayer->pev->weapons |= (1<<WEAPON_HEADSHIELD);
+
+		MESSAGE_BEGIN( MSG_ONE, gmsgItemPickup, NULL, pPlayer->pev );
+			WRITE_STRING( STRING(pev->classname) );
+		MESSAGE_END();
+
+		EMIT_SOUND( pPlayer->edict(), CHAN_ITEM, "items/gunpickup2.wav", 1, ATTN_NORM );
+		return TRUE;
+	}
+};
+
+LINK_ENTITY_TO_CLASS( item_headshield, CItemHeadShield );

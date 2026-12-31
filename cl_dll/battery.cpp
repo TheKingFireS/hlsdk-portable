@@ -25,6 +25,9 @@
 #include <string.h>
 #include <stdio.h>
 
+#include "vgui_TeamFortressViewport.h" // buz
+#include "vgui_hud.h" // buz
+
 DECLARE_MESSAGE( m_Battery, Battery )
 
 int CHudBattery::Init( void )
@@ -65,6 +68,8 @@ int CHudBattery::MsgFunc_Battery( const char *pszName,  int iSize, void *pbuf )
 		m_fFade = FADE_TIME;
 		m_iBat = x;
 	}
+
+	gViewPort->m_pHud2->UpdateArmor(x); // buz
 
 	return 1;
 }

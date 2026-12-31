@@ -401,7 +401,8 @@ public:
 	virtual BOOL UseDecrement( void ) { return FALSE; };
 
 	//LRC - used by weaponstrip
-	void DrainClip(CBasePlayer* pPlayer, BOOL keep, int i9mm, int i357, int iBuck, int iBolt, int iARGren, int iRock, int iUranium, int iSatchel, int iSnark, int iTrip, int iGren );
+	void DrainClip(CBasePlayer* pPlayer, BOOL keep, int i9mm, int i357, int iBuck, int iBolt, int iARGren, int iRock, int iUranium, int iSatchel, int iSnark, int iTrip, int iGren,
+		int iAps, int iBarret, int iAk, int iAsval, int iRpk, int iGroza);
 	
 	int	PrimaryAmmoIndex(); 
 	int	SecondaryAmmoIndex(); 
@@ -436,8 +437,8 @@ public:
 	virtual void Spawn( void );
 
 	// Wargon: Переменные для юзабельности патронов.
-	/*virtual int Save( CSave &save );
-	virtual int Restore( CRestore &restore );*/ // CHECK NOW, MODIFY LATER
+	virtual int Save( CSave &save );
+	virtual int Restore( CRestore &restore );
 	static TYPEDESCRIPTION m_SaveData[];
 	void EXPORT DefaultUse( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE useType, float value ) { DefaultTouch( pActivator ); }
 	virtual int ObjectCaps( void ) { return m_iCurrCaps | FCAP_ACROSS_TRANSITION; }
@@ -542,7 +543,7 @@ public:
 bool bIsMultiplayer ( void );
 void LoadVModel ( const char *szViewModel, CBasePlayer *m_pPlayer );
 #endif
-
+/*
 class CGlock : public CBasePlayerWeapon
 {
 public:
@@ -574,6 +575,7 @@ private:
 	unsigned short m_usFireGlock1;
 	unsigned short m_usFireGlock2;
 };
+*/
 
 class CCrowbar : public CBasePlayerWeapon
 {
@@ -581,13 +583,15 @@ public:
 	void Spawn( void );
 	void Precache( void );
 	int iItemSlot( void ) { return 1; }
-	void EXPORT SwingAgain( void );
+	//void EXPORT SwingAgain( void );
 	void EXPORT Smack( void );
+	void EXPORT SmackNormal( void );
 	int GetItemInfo( ItemInfo *p );
 	int AddToPlayer( CBasePlayer *pPlayer );
 
 	void PrimaryAttack( void );
-	int Swing( int fFirst );
+	void SecondaryAttack( void );
+	int Swing( int iSecondary );
 	BOOL Deploy( void );
 	void Holster( int skiplocal = 0 );
 #if CROWBAR_IDLE_ANIM
@@ -595,17 +599,6 @@ public:
 #endif
 	int m_iSwing;
 	TraceResult m_trHit;
-
-	virtual BOOL UseDecrement( void )
-	{ 
-#if CLIENT_WEAPONS
-		return TRUE;
-#else
-		return FALSE;
-#endif
-	}
-private:
-	unsigned short m_usCrowbar;
 };
 
 class CPython : public CBasePlayerWeapon
@@ -638,7 +631,7 @@ public:
 private:
 	unsigned short m_usFirePython;
 };
-
+/*
 class CMP5 : public CBasePlayerWeapon
 {
 public:
@@ -669,7 +662,7 @@ public:
 private:
 	unsigned short m_usMP5;
 	unsigned short m_usMP52;
-};
+};*/
 
 class CCrossbow : public CBasePlayerWeapon
 {
@@ -704,7 +697,7 @@ private:
 	unsigned short m_usCrossbow;
 	unsigned short m_usCrossbow2;
 };
-
+/*
 class CShotgun : public CBasePlayerWeapon
 {
 public:
@@ -741,7 +734,7 @@ public:
 private:
 	unsigned short m_usDoubleFire;
 	unsigned short m_usSingleFire;
-};
+};*/
 
 class CLaserSpot : public CBaseEntity
 {
@@ -758,6 +751,8 @@ public:
 	static CLaserSpot *CreateSpot( const char* spritename );
 };
 
+// Wargon: Объявления CRpg и CRpgRocket перемещены в rpg.cpp.
+/*
 class CRpg : public CBasePlayerWeapon
 {
 public:
@@ -818,8 +813,8 @@ public:
 
 	int m_iTrail;
 	float m_flIgniteTime;
-	EHANDLE m_hLauncher; // handle back to the launcher that fired me. 
-};
+	CRpg *m_pLauncher; // pointer back to the launcher that fired me. 
+};*/
 
 class CGauss : public CBasePlayerWeapon
 {
