@@ -178,9 +178,9 @@ void DisableAttenuationSpotlight()
 void SetupAttenuation3D()
 {
 	float r = 1 / (current_light->radius * 2);
-	GLfloat planeS[] = {r, 0, 0, -current_light_origin[0] * r + 0.5};
-	GLfloat planeT[] = {0, r, 0, -current_light_origin[1] * r + 0.5};
-	GLfloat planeR[] = {0, 0, r, -current_light_origin[2] * r + 0.5};
+	GLfloat planeS[] = {r, 0, 0, -current_light_origin[0] * r + 0.5f};
+	GLfloat planeT[] = {0, r, 0, -current_light_origin[1] * r + 0.5f};
+	GLfloat planeR[] = {0, 0, r, -current_light_origin[2] * r + 0.5f};
 
 	gl.glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_EYE_LINEAR); gl.glTexGenfv(GL_S, GL_EYE_PLANE, planeS);
 	gl.glTexGeni(GL_T, GL_TEXTURE_GEN_MODE, GL_EYE_LINEAR); gl.glTexGenfv(GL_T, GL_EYE_PLANE, planeT);
@@ -206,8 +206,8 @@ void DisableAttenuation3D()
 void SetupAttenuation2D()
 {
 	float r = 1 / (current_light->radius * 2);
-	GLfloat planeS[] = {r, 0, 0, -current_light_origin[0] * r + 0.5};
-	GLfloat planeT[] = {0, r, 0, -current_light_origin[1] * r + 0.5};
+	GLfloat planeS[] = {r, 0, 0, -current_light_origin[0] * r + 0.5f};
+	GLfloat planeT[] = {0, r, 0, -current_light_origin[1] * r + 0.5f};
 
 	gl.glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_EYE_LINEAR); gl.glTexGenfv(GL_S, GL_EYE_PLANE, planeS);
 	gl.glTexGeni(GL_T, GL_TEXTURE_GEN_MODE, GL_EYE_LINEAR); gl.glTexGenfv(GL_T, GL_EYE_PLANE, planeT);
@@ -218,7 +218,7 @@ void SetupAttenuation2D()
 void SetupAttenuation1D()
 {
 	float r = 1 / (current_light->radius * 2);
-	GLfloat planeS[] = {0, 0, r, -current_light_origin[2] * r + 0.5};
+	GLfloat planeS[] = {0, 0, r, -current_light_origin[2] * r + 0.5f};
 
 	gl.glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_EYE_LINEAR); gl.glTexGenfv(GL_S, GL_EYE_PLANE, planeS);
 	gl.glEnable(GL_TEXTURE_GEN_S);
